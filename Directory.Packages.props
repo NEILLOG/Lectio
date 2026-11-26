@@ -1,0 +1,44 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Microsoft Extensions & DI (pinned during SP-01 / SP-08) -->
+    <!--
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.0" />
+    -->
+
+    <!-- Open-Source Parsers (MIT / Apache-2.0 / MPL-2.0 ONLY — NO EPPlus / iText / Spire) -->
+    <!--
+    <PackageVersion Include="UtfUnknown" Version="2.5.1" />
+    <PackageVersion Include="DocumentFormat.OpenXml" Version="3.3.0" />
+    <PackageVersion Include="ClosedXML" Version="0.104.2" />
+    <PackageVersion Include="NPOI" Version="2.7.2" />
+    <PackageVersion Include="UglyToad.PdfPig" Version="1.7.0-custom-5" />
+    <PackageVersion Include="PDFtoImage" Version="5.1.1" />
+    -->
+
+    <!--
+      Aspose.Total Packages (Enterprise Full Edition)
+      IMPORTANT: Pin versions <= your company Aspose.Total.lic <SubscriptionExpiry> date!
+    -->
+    <!--
+    <PackageVersion Include="Aspose.Words" Version="xx.x.0" />
+    <PackageVersion Include="Aspose.Cells" Version="xx.x.0" />
+    <PackageVersion Include="Aspose.Slides.NET" Version="xx.x.0" />
+    <PackageVersion Include="Aspose.PDF" Version="xx.x.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.116.1" />
+    -->
+
+    <!-- Testing -->
+    <!--
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.0.2" />
+    -->
+  </ItemGroup>
+</Project>

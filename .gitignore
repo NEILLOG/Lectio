@@ -1,0 +1,65 @@
+## ==============================================
+## Security & Commercial Licenses (CRITICAL)
+## ==============================================
+*.lic
+**/*.lic
+**/licenses/
+appsettings.Local.json
+appsettings.*.Local.json
+.env
+.env.*
+!.env.example
+
+## ==============================================
+## .NET / C# Build Artifacts
+## ==============================================
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+artifacts/
+out/
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+
+## ==============================================
+## IDEs & Editors
+## ==============================================
+.vs/
+.idea/
+*.sln.iml
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+## ==============================================
+## OS Junk
+## ==============================================
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+## ==============================================
+## Temporary CLI / Fixture Outputs
+## ==============================================
+tmp/
+.tmp/
+cli-output/
