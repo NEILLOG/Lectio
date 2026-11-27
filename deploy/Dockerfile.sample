@@ -1,0 +1,104 @@
+# ==============================================================================
+# Lectio 跨平台 Linux Docker 部署範本 (Cross-Platform Linux Docker Sample)
+# ==============================================================================
+# 適用對象：將整合 Lectio 元件庫的 .NET 10 服務（或 Lectio.Cli）部署至 Linux 容器環境。
+# Target:   .NET 10 applications hosting Lectio libraries (or Lectio.Cli) on Linux.
+#
+# 【重要架構選型說明 / IMPORTANT BASE IMAGE RATIONALE】
+# 1. 務必使用 Debian/Ubuntu glibc 基底映像（如 mcr.microsoft.com/dotnet/aspnet:10.0），
+#    嚴禁使用 Alpine（musl libc）！
+#    原因：Aspose.Slides.NET6.CrossPlatform、SkiaSharp 與 PDFtoImage 原生二進位
+#    相依 glibc、libfontconfig1 與 freetype；於 Alpine/musl 上執行會觸發原生程式庫
+#    載入失敗（DllNotFoundException）或段錯誤（SIGSEGV）。
+# 2. 嚴禁將任何商業授權檔（*.lic）打包進 Docker Image 或提交至 Git！
+#    請一律於執行期透過 Docker Secret / Kubernetes Secret / Volume 唯讀掛載。
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Stage 1: Build & Publish (Debian-based .NET 10 SDK)
+# ------------------------------------------------------------------------------
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+# 先複製專案檔與中央版本管理設定以充分利用 Docker layer cache
+COPY Directory.Build.props Directory.Packages.props Lectio.slnx ./
+COPY src/ src/
+COPY tools/ tools/
+
+# 還原相依性（若企業內部使用私有 NuGet 來源，可於此掛載 nuget.config）
+RUN dotnet restore tools/Lectio.Cli/Lectio.Cli.csproj
+
+# 發佈為 Release（以 Lectio.Cli 為示範入口；實際微服務請替換為您的 Host .csproj）
+RUN dotnet publish tools/Lectio.Cli/Lectio.Cli.csproj \
+    -c Release \
+    -o /app/publish \
+    --no-restore
+
+# ------------------------------------------------------------------------------
+# Stage 2: Runtime (Debian-based .NET 10 ASP.NET Core Runtime, glibc)
+# ------------------------------------------------------------------------------
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+
+# 安裝跨平台 CJK 字型與 SkiaSharp / Aspose / PDFtoImage 渲染相依套件：
+# - fonts-noto-cjk : 繁簡中文、日文、韓文完整無缺字渲染（避免投影片/PDF 轉圖出現豆腐塊）
+# - fontconfig / libfontconfig1 / libfreetype6 : Linux 字型探索與光柵化渲染核心
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        fonts-noto-cjk \
+        fontconfig \
+        libfontconfig1 \
+        libfreetype6 \
+        ca-certificates \
+    && fc-cache -fv \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# 預留自訂企業字型掛載目錄（例如微軟正黑體、標楷體等額外 TTF/OTF）
+RUN mkdir -p /app/fonts /app/data \
+    && chown -R app:app /app
+
+COPY --from=build --chown=app:app /app/publish ./
+
+# ------------------------------------------------------------------------------
+# 環境變數示範 / Environment Variables
+# ------------------------------------------------------------------------------
+# 1. 解析引擎切換：
+#    - 未掛載授權檔時，預設建議切換為 "opensource"（零商業授權相依）；
+#    - 若掛載企業授權檔則可設為 "aspose"（無 .lic 時 Aspose 亦支援 Evaluation Mode）。
+ENV LECTIO_PARSER_ENGINE="opensource" \
+    # 2. Aspose 授權檔執行期唯讀掛載路徑（請勿將真實 .lic 建置入映像檔！）
+    LECTIO_ASPOSE_LICENSE_PATH="/run/secrets/Aspose.Total.lic" \
+    # 3. 傳遞給 AsposeLicenseOptions.FontDirectories 的字型目錄清單（以冒號分隔）
+    LECTIO_FONT_DIRS="/usr/share/fonts/opentype/noto:/app/fonts" \
+    # 4. OpenAI-Compatible VLM 端點設定（例如內部 vLLM / SGLang 服務）
+    LECTIO_VISION_ENDPOINT="" \
+    LECTIO_VISION_MODEL="Qwen/Qwen2.5-VL-7B-Instruct" \
+    DOTNET_EnableDiagnostics=0
+
+# 使用 .NET 官方非 root 使用者執行（UID 1654），強化容器安全隔離
+USER app
+
+# ------------------------------------------------------------------------------
+# 執行期掛載範例 / Runtime Mount Examples (docker run)
+# ------------------------------------------------------------------------------
+# [模式 A：開源零授權模式 (OpenSource Mode)]
+#   docker run --rm \
+#     -e LECTIO_PARSER_ENGINE=opensource \
+#     -v "$(pwd)/docs:/app/data:ro" \
+#     lectio-worker:latest parse /app/data/sample.docx --engine opensource --out /tmp/out
+#
+# [模式 B：企業 Aspose 授權掛載模式 (Aspose Licensed Mode via Read-Only Secret/Volume)]
+#   docker run --rm \
+#     -e LECTIO_PARSER_ENGINE=aspose \
+#     -v "/secure/path/Aspose.Total.lic:/run/secrets/Aspose.Total.lic:ro" \
+#     -v "/secure/corp-fonts:/app/fonts:ro" \
+#     -v "$(pwd)/docs:/app/data:ro" \
+#     lectio-worker:latest parse /app/data/sample.docx --engine aspose \
+#       --license /run/secrets/Aspose.Total.lic \
+#       --font-dir /usr/share/fonts/opentype/noto \
+#       --font-dir /app/fonts \
+#       --out /tmp/out
+# ------------------------------------------------------------------------------
+ENTRYPOINT ["dotnet", "/app/lectio.dll"]
+CMD ["--help"]

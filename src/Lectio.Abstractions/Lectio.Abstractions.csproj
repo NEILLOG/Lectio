@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>Lectio.Abstractions</PackageId>
+    <Version>0.1.0</Version>
+    <Description>Core contracts, unified intermediate document models, and vision/chunking abstractions for the Lectio RAG parsing library.</Description>
+    <PackageTags>rag;document-parsing;chunking;ocr;vision;abstractions</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <IsPackable>true</IsPackable>
+    <!-- Re-enable CS1591 from Directory.Build.props to strictly enforce XML documentation on all public APIs -->
+    <NoWarn>$([System.String]::Copy('$(NoWarn)').Replace('CS1591', '').Trim(';'))</NoWarn>
+  </PropertyGroup>
+
+</Project>

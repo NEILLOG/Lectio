@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>Lectio.Parsers.OpenSource</PackageId>
+    <Version>0.1.0</Version>
+    <Description>Zero-commercial-license open-source document parsers for Word (.docx), Excel (.xlsx/.xls), PowerPoint (.pptx), and PDF (.pdf) using MIT and Apache-2.0 libraries for the Lectio RAG parsing library.</Description>
+    <PackageTags>rag;document-parsing;docx;xlsx;xls;pptx;pdf;openxml;closedxml;npoi;pdfpig;pdftoimage;lectio</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <IsPackable>true</IsPackable>
+    <AcceptNPOIOSMFLicense>true</AcceptNPOIOSMFLicense>
+    <!-- Re-enable CS1591 from Directory.Build.props to strictly enforce XML documentation on all public APIs -->
+    <NoWarn>$([System.String]::Copy('$(NoWarn)').Replace('CS1591', '').Trim(';'))</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lectio.Abstractions\Lectio.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <PackageReference Include="ClosedXML" />
+    <PackageReference Include="NPOI" />
+    <PackageReference Include="System.Security.Cryptography.Xml" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <PackageReference Include="PdfPig" />
+    <PackageReference Include="PDFtoImage" />
+  </ItemGroup>
+
+</Project>

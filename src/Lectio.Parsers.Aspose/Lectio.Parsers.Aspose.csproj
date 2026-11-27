@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>Lectio.Parsers.Aspose</PackageId>
+    <Version>0.1.0</Version>
+    <Description>Enterprise document parsers powered by Aspose (Word, Excel, PowerPoint, PDF) with cross-platform SkiaSharp rendering and conditional licensing for the Lectio RAG parsing library.</Description>
+    <PackageTags>rag;document-parsing;aspose;word;excel;powerpoint;pdf;lectio</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <IsPackable>true</IsPackable>
+    <!-- Re-enable CS1591 from Directory.Build.props to strictly enforce XML documentation on all public APIs -->
+    <NoWarn>$([System.String]::Copy('$(NoWarn)').Replace('CS1591', '').Trim(';'))</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lectio.Abstractions\Lectio.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspose.Words" />
+    <PackageReference Include="Aspose.Cells" />
+    <PackageReference Include="Aspose.Slides.NET6.CrossPlatform" />
+    <PackageReference Include="Aspose.PDF.Drawing" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+  </ItemGroup>
+
+</Project>

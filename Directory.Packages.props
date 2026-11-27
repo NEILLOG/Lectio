@@ -5,40 +5,42 @@
 
   <ItemGroup>
     <!-- Microsoft Extensions & DI (pinned during SP-01 / SP-08) -->
-    <!--
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.0" />
-    -->
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.13" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.13" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.13" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.13" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.13" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.13" />
 
     <!-- Open-Source Parsers (MIT / Apache-2.0 / MPL-2.0 ONLY — NO EPPlus / iText / Spire) -->
-    <!--
-    <PackageVersion Include="UtfUnknown" Version="2.5.1" />
-    <PackageVersion Include="DocumentFormat.OpenXml" Version="3.3.0" />
+    <PackageVersion Include="UTF.Unknown" Version="2.5.1" />
+    <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
     <PackageVersion Include="ClosedXML" Version="0.104.2" />
-    <PackageVersion Include="NPOI" Version="2.7.2" />
-    <PackageVersion Include="UglyToad.PdfPig" Version="1.7.0-custom-5" />
+    <PackageVersion Include="NPOI" Version="2.8.1" />
+    <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.15" />
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+    <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="PDFtoImage" Version="5.1.1" />
-    -->
 
     <!--
       Aspose.Total Packages (Enterprise Full Edition)
-      IMPORTANT: Pin versions <= your company Aspose.Total.lic <SubscriptionExpiry> date!
+      IMPORTANT: 需對齊公司授權到期日 Subscription Expiry
+      Pin versions <= your company Aspose.Total.lic <SubscriptionExpiry> date!
     -->
-    <!--
-    <PackageVersion Include="Aspose.Words" Version="xx.x.0" />
-    <PackageVersion Include="Aspose.Cells" Version="xx.x.0" />
-    <PackageVersion Include="Aspose.Slides.NET" Version="xx.x.0" />
-    <PackageVersion Include="Aspose.PDF" Version="xx.x.0" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.116.1" />
-    -->
+    <PackageVersion Include="Aspose.Words" Version="26.11.0" />
+    <PackageVersion Include="Aspose.Cells" Version="26.11.0" />
+    <PackageVersion Include="Aspose.Slides.NET6.CrossPlatform" Version="26.11.0" />
+    <PackageVersion Include="Aspose.PDF.Drawing" Version="26.10.0" />
+    <PackageVersion Include="SkiaSharp" Version="4.158.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.158.0" />
 
-    <!-- Testing -->
-    <!--
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
+    <!-- Testing (xUnit) -->
+    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="3.0.2" />
-    -->
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+
+    <!-- MCP Protocol Wrapper (SP-10) -->
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
   </ItemGroup>
 </Project>

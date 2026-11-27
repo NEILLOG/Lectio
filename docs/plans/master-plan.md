@@ -89,16 +89,16 @@ flowchart TD
 
 | 階段 | 細部計畫 | 建議模型 | 平行群組 | 主模型驗收 Gate（進下一階段前必查） | 狀態 |
 | :--- | :--- | :--- | :---: | :--- | :---: |
-| **Phase 0** | **SP-01**：Solution 骨架與規範 | `flash` | A | `dotnet build` 空殼綠燈、`Directory.Packages.props` 與 `AGENTS.md` 就位 | `[ ]` |
-| **Phase 0** | **SP-02**：`Lectio.Abstractions` | `pro` (或中控嚴審) | B | 零第三方相依、無洩漏 Aspose 型別、視覺渲染支援延遲與可選降級 | `[ ]` |
-| **Phase 1** | **SP-03**：`Lectio.Parsers.Text` | `flash` | C (可平行) | Big5 / UTF-8 測試通過、圖片前處理串接介面正確 | `[ ]` |
-| **Phase 1** | **SP-04**：`Lectio.Vision` | `flash` | C (可平行) | OpenAI 相容呼叫 + 併發限流 (`SemaphoreSlim`) Mock 測試通過 | `[ ]` |
-| **Phase 1** | **SP-05**：`Lectio.Chunking` | `flash` (視難度升 `pro`) | C (可平行) | Excel 表頭注入、HTML `<table>` 切分補 `<thead>`、章節繼承全數通過 | `[ ]` |
-| **Phase 2** | **SP-06**：`Lectio.Parsers.OpenSource` | `flash` | D (可平行) | 套件授權白名單稽核通過、Word/Excel/PPT/PDF 全測通過 | `[ ]` |
-| **Phase 2** | **SP-07**：`Lectio.Parsers.Aspose` | `pro` | D (可平行) | 無 `.lic` 可於 Evaluation Mode 跑通、有 `.lic` 邏輯正確、無 `System.Drawing` | `[ ]` |
-| **Phase 3** | **SP-08**：`Extensions.DI` + `Cli` | `flash` | E | 支援 `.UseAsposeParsers()` / `.UseOpenSourceParsers()` 一行切換、CLI 吐出預期報告 | `[ ]` |
-| **Phase 3** | **SP-09**：黃金測試集與跨平台驗證 | `flash` + `flash_lite` | F | 全 Solution `dotnet test` 全綠、CLI 實測樣本 Markdown 品質過關、`dotnet pack` 成功 | `[ ]` |
-| **選配** | **SP-10**：`Lectio.Mcp` | `flash` | G | 僅定義 `IRagQueryProvider` + 薄層 MCP 端點，無綁定特定向量庫 | `[ ]` |
+| **Phase 0** | **SP-01**：Solution 骨架與規範 | `flash` | A | `dotnet build` 空殼綠燈、`Directory.Packages.props` 與 `AGENTS.md` 就位 | `[x]` |
+| **Phase 0** | **SP-02**：`Lectio.Abstractions` | `pro` (或中控嚴審) | B | 零第三方相依、無洩漏 Aspose 型別、視覺渲染支援延遲與可選降級 | `[x]` |
+| **Phase 1** | **SP-03**：`Lectio.Parsers.Text` | `flash` | C (可平行) | Big5 / UTF-8 測試通過、圖片前處理串接介面正確 | `[x]` |
+| **Phase 1** | **SP-04**：`Lectio.Vision` | `flash` | C (可平行) | OpenAI 相容呼叫 + 併發限流 (`SemaphoreSlim`) Mock 測試通過 | `[x]` |
+| **Phase 1** | **SP-05**：`Lectio.Chunking` | `flash` (視難度升 `pro`) | C (可平行) | Excel 表頭注入、HTML `<table>` 切分補 `<thead>`、章節繼承全數通過 | `[x]` |
+| **Phase 2** | **SP-06**：`Lectio.Parsers.OpenSource` | `flash` | D (可平行) | 套件授權白名單稽核通過、Word/Excel/PPT/PDF 全測通過 | `[x]` |
+| **Phase 2** | **SP-07**：`Lectio.Parsers.Aspose` | `pro` | D (可平行) | 無 `.lic` 可於 Evaluation Mode 跑通、有 `.lic` 邏輯正確、無 `System.Drawing` | `[x]` |
+| **Phase 3** | **SP-08**：`Extensions.DI` + `Cli` | `flash` | E | 支援 `.UseAsposeParsers()` / `.UseOpenSourceParsers()` 一行切換、CLI 吐出預期報告 | `[x]` |
+| **Phase 3** | **SP-09**：黃金測試集與跨平台驗證 | `flash` + `flash_lite` | F | 全 Solution `dotnet test` 全綠、CLI 實測樣本 Markdown 品質過關、`dotnet pack` 成功 | `[x]` |
+| **選配** | **SP-10**：`Lectio.Mcp` | `flash` | G | 僅定義 `IRagQueryProvider` + 薄層 MCP 端點，無綁定特定向量庫 | `[x]` |
 
 ---
 
