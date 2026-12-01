@@ -1,6 +1,6 @@
 # Lectio 主執行計畫（Master Orchestration Plan）
 
-> **專案定位**：`Lectio` 是一套跨平台 `.NET 10` 通用 RAG 檔案分析與切片元件庫（純元件庫 / NuGet SDK，不含業務邏輯、前端網站與向量資料庫實作），供公司內部私有 Web + API 主專案直接注入使用，同時具備「企業滿血版（Aspose.Total）」與「開源降階版（零授權費）」雙軌解析能力。
+> **專案定位**：`Lectio` 是一套跨平台 `.NET 10` 通用 RAG 檔案分析、切片與可插拔檢索元件庫（純元件庫 / NuGet SDK，不含業務邏輯、前端網站、特定 ORM 或特定向量資料庫實作），供公司內部私有 Web + API 主專案直接注入使用，同時具備「企業滿血版（Aspose.Total）」與「開源降階版（零授權費）」雙軌解析能力，並於 RAG 層優先採用微軟官方 `Microsoft.Extensions.AI` 與 `Microsoft.Extensions.VectorData` 標準抽象。
 
 ---
 
@@ -64,6 +64,10 @@ flowchart TD
     SP09["SP-09: 黃金測試集、雙軌驗證與 Docker (flash + flash_lite)"]
     SP10["SP-10 (選配): Lectio.Mcp 查詢協議封裝 (flash)"]
 
+    SP11["SP-11: Lectio.Rag.Abstractions 官方標準契約 (pro / 嚴審)"]
+    SP12["SP-12: Lectio.Rag 管線、Embedding、Reranker 與 InMemory (flash)"]
+    SP13["SP-13: RAG DI 整合、MCP 橋接與全鏈路 E2E 驗證 (flash)"]
+
     SP01 --> SP02
     SP02 --> SP03
     SP02 --> SP04
@@ -77,6 +81,11 @@ flowchart TD
     SP07 --> SP08
     SP08 --> SP09
     SP08 -.-> SP10
+    SP02 --> SP11
+    SP11 --> SP12
+    SP12 --> SP13
+    SP08 --> SP13
+    SP10 --> SP13
 ```
 
 > **調度效率關鍵**：`SP-02` 通過主模型驗收 Gate 後，**`SP-03`、`SP-04`、`SP-05`、`SP-06`、`SP-07` 五個細部計畫完全零互相依賴**，主模型可依資源狀況分批（建議一次 2～3 個）**平行派發 Sub-agent** 同步開發！
@@ -99,6 +108,9 @@ flowchart TD
 | **Phase 3** | **SP-08**：`Extensions.DI` + `Cli` | `flash` | E | 支援 `.UseAsposeParsers()` / `.UseOpenSourceParsers()` 一行切換、CLI 吐出預期報告 | `[x]` |
 | **Phase 3** | **SP-09**：黃金測試集與跨平台驗證 | `flash` + `flash_lite` | F | 全 Solution `dotnet test` 全綠、CLI 實測樣本 Markdown 品質過關、`dotnet pack` 成功 | `[x]` |
 | **選配** | **SP-10**：`Lectio.Mcp` | `flash` | G | 僅定義 `IRagQueryProvider` + 薄層 MCP 端點，無綁定特定向量庫 | `[x]` |
+| **Phase 4** | **SP-11**：`Lectio.Rag.Abstractions` | `pro` (或中控嚴審) | H | 採用官方 MEAI / MEVD 抽象、`Lectio.Abstractions` 維持零第三方相依、定義 `IDocumentStore` / `IReranker` / 管線契約 | `[ ]` |
+| **Phase 4** | **SP-12**：`Lectio.Rag` | `flash` | I | OpenAI Embedding + HTTP Reranker 併發限流與降級測試通過、Ingestion/Retrieval 管線與 InMemory 儲存全綠 | `[ ]` |
+| **Phase 4** | **SP-13**：RAG DI、MCP 橋接與全鏈路 E2E | `flash` | J | `AddLectioRag()` 與 `Lectio.Mcp` 橋接無循環依賴、黃金集跑通「解析→入庫→檢索→ReRank→MCP」且 `dotnet pack` 成功 | `[ ]` |
 
 ---
 

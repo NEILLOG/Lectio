@@ -264,3 +264,134 @@
 
 ### 自驗收標準
 - `dotnet test tests/Lectio.Mcp.Tests` 100% 通過。
+
+---
+
+## SP-11：`Lectio.Rag.Abstractions`（官方標準 RAG 儲存、檢索與重排契約）
+
+- **建議模型**：`pro`（核心契約設計，不可有設計缺陷；或 `flash` 實作後由主模型逐行審查）
+- **前置依賴**：`SP-02`
+- **預設決策邊界**：
+  - **官方抽象優先，不重造輪子**：
+    - Embedding 直接採用微軟官方 `Microsoft.Extensions.AI.Abstractions` 的 `IEmbeddingGenerator<string, Embedding<float>>`。
+    - 向量資料庫（寫入、刪除、向量搜尋）直接採用微軟官方 `Microsoft.Extensions.VectorData.Abstractions` 的 `VectorStore` 與 `VectorStoreCollection<TKey, TRecord>`（搭配 `[VectorStoreKey]`、`[VectorStoreData]`、`[VectorStoreVector]` 標註）。
+    - **禁止**將上述兩個 NuGet 套件加入 `Lectio.Abstractions`；`Lectio.Abstractions` 必須維持零第三方相依，所有 RAG 儲存與檢索契約一律放在本獨立專案 `Lectio.Rag.Abstractions`。
+  - **官方缺口由 Lectio 補齊輕量自訂介面**：
+    - 實體 DB 儲存（文件主檔、章節原文、知識庫中繼資料與刪除生命週期）由 Lectio 定義 `IDocumentStore`（零 ORM 相依，供外部以 EF Core / Dapper / MongoDB 實作）。
+    - ReRanker（官方 MEAI 尚無內建介面）由 Lectio 定義輕量 `IReranker`（風格與 `Microsoft.Extensions.AI` 一致）。
+  - **防 API 幻覺鐵律**：撰寫程式碼前必須先在 `Directory.Packages.props` 鎖定 `Microsoft.Extensions.AI.Abstractions` 與 `Microsoft.Extensions.VectorData.Abstractions` 最新穩定版本，執行 `dotnet restore` 並檢查 `~/.nuget/packages/` 下的實際 `.xml` 文件確認屬性名稱（如 `[VectorStoreData(IsIndexed = ...)]`、`VectorStoreVectorAttribute` 參數與 `VectorStoreCollection<TKey, TRecord>` 確切方法簽章）。
+  - 所有公開型別一律啟用 XML 文件註解（比照 `Lectio.Abstractions`，不抑制 `CS1591`），模型優先使用 `sealed record` 與不可變集合介面（`IReadOnlyList<T>` / `IReadOnlyDictionary<string, string>`）；惟 `LectioVectorRecord` 需配合官方 `VectorStoreCollection` 序列化/反射需求使用具 `get; set;` 的 POCO 類別。
+
+### 實作任務
+1. 在 `Directory.Packages.props` 加入 `Microsoft.Extensions.AI.Abstractions` 與 `Microsoft.Extensions.VectorData.Abstractions`（最新 GA 版本），並建立 `src/Lectio.Rag.Abstractions/Lectio.Rag.Abstractions.csproj` 加入 `Lectio.slnx`。
+2. 設計標準向量儲存記錄模型 `LectioVectorRecord`（供 `VectorStoreCollection<string, LectioVectorRecord>` 使用）：
+   - Key 欄位：`Id`（`string`，格式建議 `{DocumentId}:{ChunkIndex}`，標註 `[VectorStoreKey]`）。
+   - 可過濾 Metadata 欄位（依實際 MEVD 屬性標註可索引/過濾）：`DocumentId`、`KnowledgeBaseId`、`FileName`、`ChunkIndex`、`PageNumber`（可為空或整數）、`SlideNumber`、`SheetName`。
+   - 內容與溯源欄位：`Content`、`ContextHeader`、`HeadingPath`（可序列化字串或 `string[]`，依官方 MEVD 屬性支援型別核對）、`RowStart`、`RowEnd`、`MetadataJson`（延伸自訂欄位 JSON）。
+   - 向量欄位：`Vector`（`ReadOnlyMemory<float>`，向量維度透過 `VectorStoreCollectionDefinition` 動態設定，避免把維度寫死在 Attribute 上導致不同 Embedding 模型無法共用）。
+   - 提供輔助工廠方法或擴充（如 `LectioVectorRecord.FromChunk(...)` 與轉回 `ChunkSourceMetadata`），確保 `DocumentChunk` 與 `LectioVectorRecord` 雙向對映零資訊流失。
+3. 設計實體 DB 儲存契約 `IDocumentStore` 與模型（零 ORM 相依）：
+   - `StoredDocumentRecord`：`DocumentId`、`KnowledgeBaseId`、`FileName`、`FileExtension`、`DocumentKind`、`ContentHash?`、`ChunkCount`、`CreatedAt`、`UpdatedAt`、`Metadata`、`Warnings`。
+   - `StoredSectionRecord`：`DocumentId`、`SectionIndex`、`PageOrSheetKey`（統一供頁碼/投影片號/工作表名回查）、`Title?`、`HeadingPath`、`PageNumber?`、`SlideNumber?`、`SheetName?`、`Content`（Markdown 原文）、`Metadata`。
+   - `StoredKnowledgeBaseSummary`：`Id`、`Name`、`Description?`、`DocumentCount`、`UpdatedAt?`。
+   - `IDocumentStore` 方法：
+     - `UpsertDocumentAsync(StoredDocumentRecord document, IReadOnlyList<StoredSectionRecord> sections, CancellationToken ct = default)`
+     - `GetDocumentAsync(string documentId, CancellationToken ct = default)`
+     - `GetSectionAsync(string documentId, string pageOrSheetKey, CancellationToken ct = default)`
+     - `DeleteDocumentAsync(string documentId, CancellationToken ct = default)`
+     - `ListKnowledgeBasesAsync(CancellationToken ct = default)`
+     - `GetChunkIdsByDocumentAsync(string documentId, CancellationToken ct = default)`（供刪除/重建文件時精準清除向量庫內舊 Chunk Key）
+4. 設計 ReRanker 契約：
+   - `RerankCandidate`：`Id`、`Text`、`InitialScore`、`Metadata?`。
+   - `RerankOptions`：`TopN?`、`MinScore?`、`Model?`。
+   - `RerankResult`：`Id`、`OriginalIndex`、`Score`。
+   - `IReranker`：`Task<IReadOnlyList<RerankResult>> RerankAsync(string query, IReadOnlyList<RerankCandidate> candidates, RerankOptions? options = null, CancellationToken ct = default)`。
+5. 設計端到端入庫與檢索編排契約：
+   - `IIngestionPipeline`：`IngestAsync(Stream content, IngestionRequest request, CancellationToken ct = default)`、`DeleteDocumentAsync(string documentId, string? collectionName = null, CancellationToken ct = default)`；對應模型 `IngestionRequest`（含 `DocumentId`、`KnowledgeBaseId`、`FileName`、`CollectionName`、`OverwriteExisting`、`PipelineOptions?`、`Metadata?`）與 `IngestionResult`（`DocumentId`、`ChunkCount`、`SectionCount`、`EmbeddingTokensUsed?`、`Warnings`、`Duration`）。
+   - `IRetrievalPipeline`：`RetrieveAsync(RetrievalRequest request, CancellationToken ct = default)`；對應模型 `RetrievalRequest`（`Query`、`KnowledgeBaseId?`、`CollectionName?`、`TopK`、`RecallTopK?`、`MinScore?`、`EnableRerank`、`Filters?`）與 `RetrievalResult` / `RetrievalHit`（含 `ChunkId`、`DocumentId`、`FileName`、`Content`、`ContextHeader?`、`VectorScore`、`RerankScore?`、`FinalScore`、`Source`）。
+
+### 自驗收標準
+- `dotnet build src/Lectio.Rag.Abstractions` 零錯誤、零警告（含嚴格 XML 文件檢查）。
+- 檢查 `src/Lectio.Abstractions/Lectio.Abstractions.csproj` 確認仍維持**零第三方相依**。
+- 檢查 `src/Lectio.Rag.Abstractions/Lectio.Rag.Abstractions.csproj` 僅依賴 `Lectio.Abstractions`、`Microsoft.Extensions.AI.Abstractions` 與 `Microsoft.Extensions.VectorData.Abstractions`，絕不引入任何特定向量庫 SDK 或 ORM。
+
+---
+
+## SP-12：`Lectio.Rag`（通用 RAG 管線、Embedding / Reranker HTTP 轉接器與 In-Memory 實作）
+
+- **建議模型**：`flash`
+- **前置依賴**：`SP-11`
+- **預設決策邊界**：
+  - 本專案**絕不依賴** `Lectio.Extensions.DI`、`Lectio.Mcp`、任何 Parser 實作或特定向量庫 SDK；僅依賴 `Lectio.Abstractions`、`Lectio.Rag.Abstractions` 與輕量 `Microsoft.Extensions.*`（`Http`、`Options`、`Logging.Abstractions`、`DependencyInjection.Abstractions`）。
+  - **GPU 算力保護比照 `Lectio.Vision`**：`OpenAiCompatibleEmbeddingGenerator` 與 `HttpReranker` 皆使用 `HttpClient` + `System.Text.Json`，內建 `SemaphoreSlim` 併發限流與指數退避重試（僅針對 `429` / `5xx` / 網路瞬斷）。
+  - **動態維度支援**：透過 `LectioVectorStoreOptions`（如 `CollectionName`、`VectorDimensions`、`DistanceFunction`）建立 `VectorStoreCollectionDefinition`，呼叫 `VectorStore.GetCollection<string, LectioVectorRecord>(collectionName, definition)`，讓相同 `LectioVectorRecord` 模型可自由搭配 768 / 1024 / 1536 / 3072 維 Embedding 模型。
+  - **In-Memory VectorStore 策略**：先查證是否有輕量獨立的微軟官方 InMemory `VectorStore` 套件（不拉入完整 `Microsoft.SemanticKernel`）；若官方套件仍綁定 SK 重度依賴，則在本專案內直接繼承官方 `VectorStore` / `VectorStoreCollection<string, LectioVectorRecord>` 實作輕量、執行緒安全、支援餘弦相似度與基本過濾的 `InMemoryLectioVectorStore`（供單元測試、本機開發與 CLI 驗收開箱即用）。
+  - **入庫一致性策略**：`LectioIngestionPipeline` 在 `OverwriteExisting == true` 時，先查詢 `IDocumentStore.GetChunkIdsByDocumentAsync` 刪除舊向量，再批次算 Embedding、寫入向量庫，最後寫入 `IDocumentStore`；若寫入實體 DB 失敗，嘗試補償刪除剛寫入的新向量並回拋異常。
+
+### 實作任務
+1. 建立 `src/Lectio.Rag/Lectio.Rag.csproj` 並加入 `Lectio.slnx`。
+2. 實作 `OpenAiCompatibleEmbeddingGenerator : IEmbeddingGenerator<string, Embedding<float>>` 與 `OpenAiEmbeddingOptions`：
+   - 呼叫標準 `POST /v1/embeddings`（完整相容 `vLLM`、`SGLang`、`Ollama`、`OpenAI`、`Azure OpenAI`）。
+   - 支援 `BatchSize`（預設 32）自動分批呼叫、`Dimensions?` 可選參數、`MaxConcurrency`（預設 4）、`TimeoutSeconds`、`MaxRetries` 與 `EmbeddingGeneratorMetadata`。
+3. 實作 `HttpReranker : IReranker` 與 `HttpRerankerOptions`：
+   - 支援主流 `/v1/rerank`（或自訂 `EndpointPath`）JSON 協定（相容 Cohere、vLLM、Jina、BGE-Reranker、TEI 常見 `{ model, query, documents, top_n }` 請求與 `{ results: [{ index, relevance_score }] }` 回應格式）。
+   - 支援 `MaxConcurrency`（預設 2）、逾時、重試，以及 `FallbackToOriginalOrderOnFailure`（預設 `false`；開啟時在 Rerank 服務異常時記錄警告並降級回傳原始向量排序）。
+4. 實作 `LectioIngestionPipeline : IIngestionPipeline`：
+   - 串接 `ILectioPipeline`（解析 + 視覺 + 切片）→ 產出 `StoredSectionRecord`（將每個 `DocumentSection` 渲染為乾淨 Markdown）→ 批次呼叫 `IEmbeddingGenerator<string, Embedding<float>>` → 呼叫 `VectorStoreCollection<string, LectioVectorRecord>.EnsureCollectionExistsAsync()` 與 `UpsertAsync()` → 呼叫 `IDocumentStore.UpsertDocumentAsync()`。
+   - 實作 `DeleteDocumentAsync`：同步清除向量庫中的舊 Chunk 與實體 DB 紀錄。
+5. 實作 `LectioRetrievalPipeline : IRetrievalPipeline`：
+   - 將 `RetrievalRequest.Query` 透過 `IEmbeddingGenerator` 轉為查詢向量。
+   - 當啟用 Rerank 且系統有註冊 `IReranker` 時，向量檢索召回筆數自動放大為 `RecallTopK ?? Math.Max(TopK * 3, 20)`，再送交 `IReranker` 重排並依 `TopK` 與 `MinScore` 截斷。
+   - 若未註冊 `IReranker` 或 `EnableRerank == false`，直接依向量相似度分數過濾並回傳（零強迫依賴）。
+   - 支援依 `KnowledgeBaseId`（以及可擴充過濾條件）篩選搜尋結果。
+6. 實作預設記憶體儲存供開發與測試使用：
+   - `InMemoryDocumentStore : IDocumentStore`（使用 `ConcurrentDictionary`，Thread-safe）。
+   - `InMemoryLectioVectorStore`（繼承官方 `VectorStore` / `VectorStoreCollection<TKey, TRecord>`，支援餘弦相似度計算與 `KnowledgeBaseId` 過濾）。
+7. 建立 `tests/Lectio.Rag.Tests`：
+   - 使用 `MockHttpMessageHandler` 驗證 `OpenAiCompatibleEmbeddingGenerator` 的批次切割、JSON 結構、併發上限與 429/503 重試。
+   - 驗證 `HttpReranker` 的請求/回應解析、分數排序、重試與 `FallbackToOriginalOrderOnFailure` 降級行為。
+   - 驗證 `LectioIngestionPipeline` 的完整寫入、覆寫舊文件刪舊向量、以及 DB 寫入失敗時的向量補償回滾。
+   - 驗證 `LectioRetrievalPipeline` 在「有無 `IReranker`」「多知識庫隔離過濾」「`MinScore` 與 `TopK` 截斷」下的正確性。
+
+### 自驗收標準
+- `dotnet test tests/Lectio.Rag.Tests` 100% 通過（不依賴外部網路或實體資料庫）。
+- `dotnet build src/Lectio.Rag` 零錯誤、零警告。
+
+---
+
+## SP-13：`Lectio.Rag` Fluent DI 整合、`Lectio.Mcp` 橋接與全鏈路 E2E 驗證
+
+- **建議模型**：`flash`
+- **前置依賴**：`SP-08`、`SP-10`、`SP-12`
+- **預設決策邊界**：
+  - **保持套件低耦合**：
+    - `Lectio.Rag` 提供獨立 Fluent Builder 入口 `services.AddLectioRag()`（回傳 `ILectioRagBuilder`），支援鏈式呼叫：
+      - `.UseOpenAiCompatibleEmbedding(opts => ...)`
+      - `.UseHttpReranker(opts => ...)`
+      - `.UseInMemoryStores()`（或由外部專案自行註冊官方 `VectorStore` 如 Qdrant / PgVector 與自實作的 `IDocumentStore`）
+      - `.ConfigureVectorStore(opts => ...)`
+    - 不將 `Lectio.Rag` 綁死進 `Lectio.Extensions.DI`（避免只需要純檔案解析的使用者被迫拉入 AI / VectorData 套件）。
+  - **`Lectio.Mcp` 橋接向後相容**：
+    - `Lectio.Mcp` 新增參考 `Lectio.Rag.Abstractions`（僅 Abstractions，零實作依賴），實作內建 `LectioRagQueryProvider : IRagQueryProvider`，將 `IRetrievalPipeline` 與 `IDocumentStore` 轉換為既有的 `RagSearchResult`、`DocumentSectionDetail` 與 `KnowledgeBaseInfo`。
+    - 保留原本 `services.AddLectioMcp<TProvider>()` 不做任何破壞性變更，額外提供 `services.AddLectioMcpWithRag()`（或 `AddLectioMcpFromRag()`）一行接通 `Lectio.Rag`。
+  - **CLI 驗收擴充**：於 `tools/Lectio.Cli` 增加選配端對端檢索試跑指令（如 `lectio rag-demo <file> --query "<q>"` 或 `ingest` / `search`），在無外部向量庫時可直接搭配 InMemory Store 驗證「解析 → 切片 → 入庫 → 搜尋」流程（不強制外部 API，未提供 Embedding URL 時給予清楚參數提示）。
+
+### 實作任務
+1. 在 `src/Lectio.Rag` 實作 `ILectioRagBuilder` 與 `LectioRagServiceCollectionExtensions`：
+   - `AddLectioRag()`：註冊 `IIngestionPipeline`、`IRetrievalPipeline` 與 `LectioVectorStoreOptions`。
+   - `UseOpenAiCompatibleEmbedding(...)`、`UseHttpReranker(...)`、`UseInMemoryStores()`、`UseDocumentStore<TStore>()`、`UseReranker<TReranker>()`。
+   - 若外部專案已自行透過 `services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(...)` 或 `services.AddSingleton<VectorStore>(...)` 註冊官方實作（例如 Qdrant / PgVector / Ollama），管線必須無縫使用外部註冊之服務（使用 `TryAddSingleton` / 明確覆蓋語義）。
+2. 在 `src/Lectio.Mcp` 實作 `LectioRagQueryProvider : IRagQueryProvider` 與 `AddLectioMcpWithRag()`：
+   - `SearchAsync` → 委派給 `IRetrievalPipeline.RetrieveAsync`，將 `RetrievalHit` 對應為 `RagSearchHit`。
+   - `GetDocumentSectionAsync` → 委派給 `IDocumentStore.GetSectionAsync`，對應為 `DocumentSectionDetail`。
+   - `ListKnowledgeBasesAsync` → 委派給 `IDocumentStore.ListKnowledgeBasesAsync`，對應為 `KnowledgeBaseInfo`。
+3. 擴充 `tests/Lectio.Mcp.Tests`：驗證 `LectioRagQueryProvider` 與 `AddLectioMcpWithRag()` 透過 `MapLectioMcp("/mcp")` 可正確回應三支 MCP Tools。
+4. 擴充 `tests/Lectio.Integration.Tests`：
+   - 建立全鏈路 RAG 端對端測試：同時整合 `AddLectio().UseOpenSourceParsers().UseDefaultChunker()` + `AddLectioRag().UseInMemoryStores()` + `AddLectioMcpWithRag()`（搭配確定性 Mock `IEmbeddingGenerator` 與 Mock `IReranker`）。
+   - 使用 `tests/fixtures/` 的黃金樣本檔（Word / Excel / PPT / Big5 / PDF）跑通：檔案入庫 → 實體 DB 章節回查 → 向量檢索 → ReRank 排序驗證 → MCP 工具端點查詢 → 刪除文件驗證向量與 DB 雙清。
+5. 驗證所有 `src/*` 專案執行 `dotnet pack -c Release` 均能乾淨產出 `.nupkg`（包含新增的 `Lectio.Rag.Abstractions` 與 `Lectio.Rag`）。
+
+### 自驗收標準
+- 整個 `Lectio.slnx` 執行 `dotnet build`（零警告）與 `dotnet test` 100% 通過。
+- `dotnet pack -c Release` 全部 `src/*` 套件打包成功。
+- 確認專案依賴圖無任何循環依賴，且 `Lectio.Abstractions` 與 `Lectio.Extensions.DI` 未受額外套件污染。

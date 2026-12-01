@@ -13,15 +13,18 @@ Lectio.Abstractions  (零第三方相依)
         ├── Lectio.Parsers.OpenSource   (嚴格遵守 MIT / Apache-2.0 / BSD 白名單)
         ├── Lectio.Parsers.Aspose       (跨平台 SkiaSharp，禁止 System.Drawing)
         ├── Lectio.Vision               (OpenAI-Compatible VLM + 併發限流)
-        └── Lectio.Chunking             (格式感知切片，不碰向量庫與 Embedding)
-                ▲
-        Lectio.Extensions.DI            (組裝管線與 Fluent DI 入口)
+        ├── Lectio.Chunking             (格式感知切片，不碰向量庫與 Embedding)
+        ├── Lectio.Rag.Abstractions     (官方 MEAI / MEVD 抽象、IDocumentStore、IReranker、管線契約)
+        │       ▲
+        │       ├── Lectio.Rag          (Ingestion/Retrieval 管線、OpenAI Embedding、HTTP Reranker、InMemory、Fluent DI)
+        │       └── Lectio.Mcp          (可插拔 MCP 查詢封裝，支援自訂 IRagQueryProvider 或橋接 IRetrievalPipeline)
+        └── Lectio.Extensions.DI        (組裝解析/視覺/切片管線與 Fluent DI 入口)
                 ▲
         tools/Lectio.Cli                (本機開發驗收工具)
 ```
 
-- **純元件庫原則**：`src/` 底下絕不引入 Web UI、資料庫 ORM、特定向量庫 SDK 或公司內部業務邏輯。
-- **介面隔離**：`Lectio.Abstractions` 絕不得暴露任何 `Aspose.*`、`DocumentFormat.OpenXml`、`ClosedXML` 等底層套件型別。
+- **純元件庫原則**：`src/` 底下絕不引入 Web UI、資料庫 ORM（如 EF Core / Dapper）、特定廠商向量庫 SDK（如 Qdrant / Milvus / PgVector 驅動）或公司內部業務邏輯。
+- **介面隔離**：`Lectio.Abstractions` 維持零第三方相依，絕不得暴露任何 `Aspose.*`、`DocumentFormat.OpenXml`、`ClosedXML` 或 `Microsoft.Extensions.AI` / `VectorData` 型別；官方 AI / 向量抽象統一隔離於 `Lectio.Rag.Abstractions`。
 
 ---
 
