@@ -9,15 +9,19 @@
     <ProjectReference Include="..\..\src\Lectio.Abstractions\Lectio.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\Lectio.Chunking\Lectio.Chunking.csproj" />
     <ProjectReference Include="..\..\src\Lectio.Extensions.DI\Lectio.Extensions.DI.csproj" />
+    <ProjectReference Include="..\..\src\Lectio.Mcp\Lectio.Mcp.csproj" />
     <ProjectReference Include="..\..\src\Lectio.Parsers.Aspose\Lectio.Parsers.Aspose.csproj" />
     <ProjectReference Include="..\..\src\Lectio.Parsers.OpenSource\Lectio.Parsers.OpenSource.csproj" />
     <ProjectReference Include="..\..\src\Lectio.Parsers.Text\Lectio.Parsers.Text.csproj" />
+    <ProjectReference Include="..\..\src\Lectio.Rag.Abstractions\Lectio.Rag.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\Lectio.Rag\Lectio.Rag.csproj" />
     <ProjectReference Include="..\..\src\Lectio.Vision\Lectio.Vision.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="ClosedXML" />
     <PackageReference Include="DocumentFormat.OpenXml" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="PdfPig" />

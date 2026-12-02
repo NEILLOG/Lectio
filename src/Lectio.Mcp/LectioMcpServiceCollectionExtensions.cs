@@ -56,4 +56,24 @@ public static class LectioMcpServiceCollectionExtensions
         services.TryAddScoped<IRagQueryProvider, TProvider>();
         return services.AddLectioMcp(configureServer, configureTransport);
     }
+
+    /// <summary>
+    /// Registers the Lectio MCP server with Streamable HTTP transport, <see cref="LectioMcpTools"/>,
+    /// and the scoped <see cref="LectioRagQueryProvider"/> bridge backed by
+    /// <see cref="Lectio.Rag.Abstractions.IRetrievalPipeline"/> and
+    /// <see cref="Lectio.Rag.Abstractions.IDocumentStore"/>.
+    /// </summary>
+    /// <param name="services">The target service collection.</param>
+    /// <param name="configureServer">Optional callback to configure <see cref="McpServerOptions"/>.</param>
+    /// <param name="configureTransport">Optional callback to configure <see cref="HttpServerTransportOptions"/>.</param>
+    /// <returns>The <see cref="IMcpServerBuilder"/> for further MCP customization.</returns>
+    public static IMcpServerBuilder AddLectioMcpWithRag(
+        this IServiceCollection services,
+        Action<McpServerOptions>? configureServer = null,
+        Action<HttpServerTransportOptions>? configureTransport = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        return services.AddLectioMcp<LectioRagQueryProvider>(configureServer, configureTransport);
+    }
 }

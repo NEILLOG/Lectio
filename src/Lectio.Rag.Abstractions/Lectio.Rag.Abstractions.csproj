@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>Lectio.Rag.Abstractions</PackageId>
+    <Version>0.1.0</Version>
+    <Description>Standard RAG storage, vector record, reranking, and ingestion/retrieval pipeline contracts built on Microsoft.Extensions.AI and Microsoft.Extensions.VectorData abstractions.</Description>
+    <PackageTags>rag;vector-data;embeddings;reranking;abstractions;lectio</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <IsPackable>true</IsPackable>
+    <!-- Re-enable CS1591 from Directory.Build.props to strictly enforce XML documentation on all public APIs -->
+    <NoWarn>$([System.String]::Copy('$(NoWarn)').Replace('CS1591', '').Trim(';'))</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lectio.Abstractions\Lectio.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.VectorData.Abstractions" />
+  </ItemGroup>
+
+</Project>

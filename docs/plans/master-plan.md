@@ -108,9 +108,9 @@ flowchart TD
 | **Phase 3** | **SP-08**：`Extensions.DI` + `Cli` | `flash` | E | 支援 `.UseAsposeParsers()` / `.UseOpenSourceParsers()` 一行切換、CLI 吐出預期報告 | `[x]` |
 | **Phase 3** | **SP-09**：黃金測試集與跨平台驗證 | `flash` + `flash_lite` | F | 全 Solution `dotnet test` 全綠、CLI 實測樣本 Markdown 品質過關、`dotnet pack` 成功 | `[x]` |
 | **選配** | **SP-10**：`Lectio.Mcp` | `flash` | G | 僅定義 `IRagQueryProvider` + 薄層 MCP 端點，無綁定特定向量庫 | `[x]` |
-| **Phase 4** | **SP-11**：`Lectio.Rag.Abstractions` | `pro` (或中控嚴審) | H | 採用官方 MEAI / MEVD 抽象、`Lectio.Abstractions` 維持零第三方相依、定義 `IDocumentStore` / `IReranker` / 管線契約 | `[ ]` |
-| **Phase 4** | **SP-12**：`Lectio.Rag` | `flash` | I | OpenAI Embedding + HTTP Reranker 併發限流與降級測試通過、Ingestion/Retrieval 管線與 InMemory 儲存全綠 | `[ ]` |
-| **Phase 4** | **SP-13**：RAG DI、MCP 橋接與全鏈路 E2E | `flash` | J | `AddLectioRag()` 與 `Lectio.Mcp` 橋接無循環依賴、黃金集跑通「解析→入庫→檢索→ReRank→MCP」且 `dotnet pack` 成功 | `[ ]` |
+| **Phase 4** | **SP-11**：`Lectio.Rag.Abstractions` | `pro` (或中控嚴審) | H | 採用官方 MEAI / MEVD 抽象、`Lectio.Abstractions` 維持零第三方相依、定義 `IDocumentStore` / `IReranker` / 管線契約 | `[x]` |
+| **Phase 4** | **SP-12**：`Lectio.Rag` | `flash` | I | OpenAI Embedding + HTTP Reranker 併發限流與降級測試通過、Ingestion/Retrieval 管線與 InMemory 儲存全綠 | `[x]` |
+| **Phase 4** | **SP-13**：RAG DI、MCP 橋接與全鏈路 E2E | `flash` | J | `AddLectioRag()` 與 `Lectio.Mcp` 橋接無循環依賴、黃金集跑通「解析→入庫→檢索→ReRank→MCP」且 `dotnet pack` 成功 | `[x]` |
 
 ---
 

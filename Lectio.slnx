@@ -7,6 +7,8 @@
     <Project Path="src/Lectio.Parsers.Aspose/Lectio.Parsers.Aspose.csproj" />
     <Project Path="src/Lectio.Parsers.OpenSource/Lectio.Parsers.OpenSource.csproj" />
     <Project Path="src/Lectio.Parsers.Text/Lectio.Parsers.Text.csproj" />
+    <Project Path="src/Lectio.Rag.Abstractions/Lectio.Rag.Abstractions.csproj" />
+    <Project Path="src/Lectio.Rag/Lectio.Rag.csproj" />
     <Project Path="src/Lectio.Vision/Lectio.Vision.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -14,12 +16,15 @@
     <Project Path="tests/Lectio.Extensions.DI.Tests/Lectio.Extensions.DI.Tests.csproj" />
     <Project Path="tests/Lectio.Integration.Tests/Lectio.Integration.Tests.csproj" />
     <Project Path="tests/Lectio.Mcp.Tests/Lectio.Mcp.Tests.csproj" />
+    <Project Path="tests/Lectio.McpServer.Tests/Lectio.McpServer.Tests.csproj" />
     <Project Path="tests/Lectio.Parsers.Aspose.Tests/Lectio.Parsers.Aspose.Tests.csproj" />
     <Project Path="tests/Lectio.Parsers.OpenSource.Tests/Lectio.Parsers.OpenSource.Tests.csproj" />
     <Project Path="tests/Lectio.Parsers.Text.Tests/Lectio.Parsers.Text.Tests.csproj" />
+    <Project Path="tests/Lectio.Rag.Tests/Lectio.Rag.Tests.csproj" />
     <Project Path="tests/Lectio.Vision.Tests/Lectio.Vision.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Lectio.Cli/Lectio.Cli.csproj" />
+    <Project Path="tools/Lectio.McpServer/Lectio.McpServer.csproj" />
   </Folder>
 </Solution>

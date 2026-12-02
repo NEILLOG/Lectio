@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Lectio.Abstractions\Lectio.Abstractions.csproj" />
+    <ProjectReference Include="..\Lectio.Rag.Abstractions\Lectio.Rag.Abstractions.csproj" />
   </ItemGroup>
 
   <ItemGroup>

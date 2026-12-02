@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Lectio.Abstractions\Lectio.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\Lectio.Mcp\Lectio.Mcp.csproj" />
+    <ProjectReference Include="..\..\src\Lectio.Rag.Abstractions\Lectio.Rag.Abstractions.csproj" />
   </ItemGroup>
 
   <ItemGroup>
