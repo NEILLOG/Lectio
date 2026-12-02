@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>lectio-mcp</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <Version>0.1.0</Version>
+    <Description>Standalone zero-commercial-license MCP server (stdio) powered by Lectio open-source document parsers.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Lectio.Abstractions\Lectio.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\Lectio.Parsers.Text\Lectio.Parsers.Text.csproj" />
+    <ProjectReference Include="..\..\src\Lectio.Parsers.OpenSource\Lectio.Parsers.OpenSource.csproj" />
+    <ProjectReference Include="..\..\src\Lectio.Vision\Lectio.Vision.csproj" />
+    <ProjectReference Include="..\..\src\Lectio.Chunking\Lectio.Chunking.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="ModelContextProtocol" />
+  </ItemGroup>
+
+</Project>
