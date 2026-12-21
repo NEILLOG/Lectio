@@ -39,8 +39,10 @@ public sealed class StructureAwareChunker : IDocumentChunker
 
         var emitter = new ChunkEmitter(options, _tokenCounter);
 
-        foreach (var section in document.Sections)
+        for (int sectionIndex = 0; sectionIndex < document.Sections.Count; sectionIndex++)
         {
+            DocumentSection section = document.Sections[sectionIndex];
+            emitter.CurrentSectionIndex = sectionIndex;
             switch (document.DocumentKind)
             {
                 case DocumentKind.PowerPoint:
@@ -75,6 +77,8 @@ internal sealed class ChunkEmitter
     }
 
     public IReadOnlyList<DocumentChunk> Chunks => _chunks;
+
+    public int CurrentSectionIndex { get; set; }
 
     public string? BuildContextHeader(
         ParsedDocument document,
@@ -184,6 +188,7 @@ internal sealed class ChunkEmitter
                 RowStart = rowStart,
                 RowEnd = rowEnd,
                 HeadingPath = headingPath.ToArray(),
+                SectionIndex = CurrentSectionIndex,
             },
         });
     }

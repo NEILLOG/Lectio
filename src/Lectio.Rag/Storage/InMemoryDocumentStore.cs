@@ -207,6 +207,52 @@ public sealed class InMemoryDocumentStore : IDocumentStore
         return source.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
+    /// <inheritdoc />
+    public Task<IReadOnlyList<StoredSectionSummary>> ListSectionsAsync(
+        string documentId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(documentId);
+
+        if (!_documents.TryGetValue(documentId, out StoredEntry? entry))
+        {
+            return Task.FromResult<IReadOnlyList<StoredSectionSummary>>([]);
+        }
+
+        IReadOnlyList<StoredSectionSummary> result = entry.Sections
+            .OrderBy(static s => s.SectionIndex)
+            .Select(static s => new StoredSectionSummary
+            {
+                SectionIndex = s.SectionIndex,
+                PageOrSheetKey = s.PageOrSheetKey,
+                Title = s.Title,
+                HeadingPath = [.. s.HeadingPath],
+                PageNumber = s.PageNumber,
+                SlideNumber = s.SlideNumber,
+                SheetName = s.SheetName,
+                ContentLength = s.Content.Length,
+            })
+            .ToArray();
+        return Task.FromResult(result);
+    }
+
+    /// <inheritdoc />
+    public Task<StoredSectionRecord?> GetSectionByIndexAsync(
+        string documentId,
+        int sectionIndex,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(documentId);
+        ArgumentOutOfRangeException.ThrowIfNegative(sectionIndex);
+
+        StoredSectionRecord? section = _documents.TryGetValue(documentId, out StoredEntry? entry)
+            ? entry.Sections.FirstOrDefault(s => s.SectionIndex == sectionIndex)
+            : null;
+        return Task.FromResult(section);
+    }
+
     private sealed record StoredEntry(
         StoredDocumentRecord Document,
         IReadOnlyList<StoredSectionRecord> Sections,

@@ -10,14 +10,15 @@
   - **開源降階版（`Lectio.Parsers.OpenSource`）**：完全採用 MIT / Apache-2.0 / BSD 安全授權套件，零付費授權即可獨立運作。
 - **GPU 視覺理解轉接（`Lectio.Vision`）**：透過標準 OpenAI-Compatible API 銜接內部 `vLLM` / `SGLang` 視覺模型，內建併發限流保護線上推論資源。
 - **格式感知智慧切片（`Lectio.Chunking`）**：支援章節階層繼承、Excel 強制表頭注入、合併儲存格 HTML `<table>` 保護與 PowerPoint 單頁語意切片。
-- **RAG 管線（`Lectio.Rag`）**：以官方 `Microsoft.Extensions.AI` / `Microsoft.Extensions.VectorData` 抽象串接入庫與檢索，向量庫與文件庫皆可抽換；入庫進度回報、有型別錯誤碼、整庫刪除、多值過濾。
-- **儲存實作套件**：`Lectio.Rag.EntityFrameworkCore`（資料庫無關的文件庫）、`Lectio.Rag.Milvus`（Milvus 2.4／2.6 向量庫）。核心套件不綁特定資料庫或向量庫。
+- **RAG 管線（`Lectio.Rag`）**：以官方 `Microsoft.Extensions.AI` / `Microsoft.Extensions.VectorData` 抽象串接入庫與檢索，向量庫與文件庫皆可抽換；入庫進度回報、有型別錯誤碼、整庫刪除、多值過濾，以及從檢索命中取回整個來源章節（`SectionIndex`）。
+- **儲存實作套件**：`Lectio.Rag.EntityFrameworkCore`（資料庫無關的文件庫）、`Lectio.Rag.Milvus`（Milvus 向量庫，2.4 與 v3 已實機驗證，2.6 未驗證）。核心套件不綁特定資料庫或向量庫。
 
 ## 目錄結構
 
 ```text
 Lectio/
 ├── docs/plans/            # 主計畫 (master-plan.md) 與細部計畫 (subplans.md)
+├── docs/releases/         # 各版公開 API 異動清單與整合交接文件
 ├── src/                   # 核心元件庫專案（可打包成 NuGet）
 │   ├── Lectio.Abstractions            # 解析／切片／錯誤碼契約（零第三方相依）
 │   ├── Lectio.Parsers.*               # Text / OpenSource / Aspose 解析器
@@ -39,8 +40,9 @@ Lectio/
 ## 開發計畫與規範
 
 - 總控計畫：[docs/plans/master-plan.md](./docs/plans/master-plan.md)
-- 細部計畫（SP-01 ～ SP-19）：[docs/plans/subplans.md](./docs/plans/subplans.md)
+- 細部計畫（SP-01 ～ SP-21）：[docs/plans/subplans.md](./docs/plans/subplans.md)
 - AI 開發與防幻覺規範：[AGENTS.md](./AGENTS.md)
+- 版本異動：[0.2.0](./docs/releases/0.2.0.md)、[0.2.1](./docs/releases/0.2.1.md)；整合交接：[0.2.0-handoff.md](./docs/releases/0.2.0-handoff.md)
 
 ## 快速開始
 
@@ -86,6 +88,8 @@ foreach (RetrievalHit hit in found.Hits)
     Console.WriteLine($"{hit.FileName} {hit.FinalScore:F3}: {hit.Content}");
 }
 ```
+
+需要命中所屬的完整章節時，見「章節存取」。
 
 ## Milvus 向量儲存（`Lectio.Rag.Milvus`）
 
@@ -143,19 +147,40 @@ public static class MilvusSetup
 - 單次查詢的 `top + skip` 最大為 16384。
 - 只建立向量索引，不建立純量索引或 full-text 索引。
 - 過濾支援字串與整數欄位的 `==`、`&&`、`||`，以及多值 `Contains`（any-of）。其他運算式拋出 `NotSupportedException`。
+- `SectionIndex`（0.2.1 新增）是選用欄位：新建的 collection 才有；0.2.0 建立的 collection 照常讀寫，讀回的 `SectionIndex` 為 `null`。
 
 ### Milvus 實機測試
 
-**2.4 與 2.6 目前都尚未經過實機驗證**，現有測試以假的 gateway 執行。採用前請先用實際的伺服器跑過整合測試；未設定的環境變數，對應的測試會顯示為略過：
+實機驗證狀態（`Milvus.Client` 3.0.1；結果由整合方於 2026-12-21 回報，本 repo 的 CI 沒有 Milvus）：
+
+| 對象 | 狀態 |
+| --- | --- |
+| Milvus 2.4 | 通過：完整生命週期、刪除知識庫 |
+| Milvus v3（TLS，`UseSsl = true`，Port 為伺服器實際對外的 gRPC 埠） | 通過：完整生命週期、刪除知識庫 |
+| PostgreSQL（Npgsql）＋ EF 文件儲存 | 通過：入庫 → 檢索 → 刪除知識庫 |
+| Milvus 2.6 | **未驗證** |
+| 大量 `DocumentId` any-of 過濾的效能與運算式長度上限 | **未驗證** |
+| 長文件的批次寫入 | **未驗證** |
+| `SectionIndex` 欄位的寫入與讀回（0.2.1） | **未在實機驗證**，整合測試已涵蓋，請重跑 |
+
+設定環境變數後執行整合測試；未設定的變數，對應測試會顯示為略過。位址可寫 `host:port`、`http://host:port`，或 `https://host:port`（啟用 TLS）：
 
 ```bash
-export LECTIO_TEST_MILVUS_2_4=http://localhost:19530   # 可只設定其中一個版本
-export LECTIO_TEST_MILVUS_2_6=http://localhost:19531
-export LECTIO_TEST_MILVUS_TOKEN=username:password      # 伺服器需要驗證時才設定
+export LECTIO_TEST_MILVUS_2_4=http://localhost:19530       # 可只設定其中一個版本
+export LECTIO_TEST_MILVUS_2_6=https://milvus.example:443   # https 代表以 TLS 連線
+export LECTIO_TEST_MILVUS_TOKEN=username:password          # 伺服器需要驗證時才設定
 dotnet test tests/Lectio.Rag.Milvus.Tests
 ```
 
 測試會建立名稱為 `lectio_test_` 開頭的暫時 collection，結束時刪除。
+
+### 經過 HTTP proxy 時
+
+gRPC 需要 HTTP/2，經過 HTTP proxy 時 .NET 無法建立連線，會失敗並出現 `RpcException` 或 `Unable to get subchannel from HttpRequestMessage`。Milvus 主機在內網時，讓它不經過 proxy：`NO_PROXY` 要**同時**列出完整主機名稱與 `.網域` 後綴。.NET 只比對完全相同的名稱或以 `.` 開頭的後綴，只寫網域本身不會涵蓋子網域。
+
+```bash
+export NO_PROXY=milvus.corp.example,.corp.example
+```
 
 ### 改用社群連接器（Milvus 2.6 以上）
 
@@ -332,6 +357,29 @@ await ingestion.DeleteKnowledgeBaseAsync("kb-1", collectionName: null, cancellat
 - 向量庫不支援過濾式讀取時，略過孤兒清掃並記錄警告。
 - 另外可用 `IDocumentStore.ListDocumentsAsync(knowledgeBaseId, skip, take)` 分頁列出知識庫內的文件。
 
+## 章節存取
+
+檢索命中的 `hit.Source.SectionIndex` 是來源章節的序號（0 起算），可用來取回整個章節，即使兩個章節的標題或 `HeadingPath` 相同也不會混淆：
+
+```csharp
+RetrievalHit hit = result.Hits[0];
+if (hit.Source.SectionIndex is int sectionIndex)
+{
+    StoredSectionRecord? section = await documentStore.GetSectionByIndexAsync(hit.DocumentId, sectionIndex, cancellationToken);
+}
+
+// 只列出章節摘要，不讀取內容
+IReadOnlyList<StoredSectionSummary> sections = await documentStore.ListSectionsAsync(hit.DocumentId, cancellationToken);
+```
+
+- `ListSectionsAsync` 依 `SectionIndex` 排序，回傳 `PageOrSheetKey`、`Title`、`HeadingPath`、頁碼／投影片／工作表與 `ContentLength`；文件不存在時回空清單。EF 實作只查詢章節資料表，內容欄位只在資料庫內計算長度，不會傳回。
+- `ContentLength` 在 InMemory 為 `string.Length`；資料庫實作為 provider 的字元數，BMP 以外的字元（例如 emoji）計法可能不同。
+- 以下情況 `SectionIndex` 為 `null`，請改用 `GetSectionAsync(documentId, pageOrSheetKey)` 或 `HeadingPath`：
+  - 0.2.1 以前入庫的資料：需要此欄位時請重新入庫。Milvus 舊 collection 必須**改用新的 `CollectionName`**（或刪除後重建）並重新入庫，才會有這個欄位。
+  - 自訂的 `IDocumentChunker` 沒有設定 `ChunkSourceMetadata.SectionIndex`。
+- `LectioVectorRecord` 的 schema 多了 `SectionIndex`。內建 InMemory 與 `Lectio.Rag.Milvus` 能讀取沒有此欄位的舊集合；其他 MEVD 連接器（包含社群 Milvus 連接器）遇到舊集合的行為取決於該連接器，升級前請先測試，必要時改用新集合。
+- `IDocumentStore.ListSectionsAsync`／`GetSectionByIndexAsync` 的預設實作拋 `NotSupportedException`，自訂實作需補上；內建 InMemory 與 EF 實作已支援。
+
 ## 多值過濾
 
 ```csharp
@@ -377,6 +425,14 @@ var request = new IngestionRequest
 ## 注意事項
 
 - 覆寫入庫（`OverwriteExisting = true`）會在新向量準備好後才刪除舊向量，但**刪除舊向量之後若寫入失敗**，該文件暫時查不到；重新入庫即恢復。新寫入的部分向量會被補償刪除。
+
+## 0.2.0 → 0.2.1 升級
+
+只有新增成員與一個可為 `null` 的欄位，既有程式碼不需修改，資料庫也不需要 migration（章節資料表沒有變動）。
+
+- 新增：`ChunkSourceMetadata.SectionIndex`、`LectioVectorRecord.SectionIndex`、`IDocumentStore.ListSectionsAsync`、`IDocumentStore.GetSectionByIndexAsync`、`StoredSectionSummary`。
+- 舊資料的 `SectionIndex` 為 `null`；需要時重新入庫，Milvus 另需使用新的 collection（見「章節存取」）。
+- MCP 輸出的 `source` 物件多了 `sectionIndex` 欄位。
 
 ## 0.1 → 0.2 遷移
 

@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>Lectio.Parsers.OpenSource</PackageId>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Description>Zero-commercial-license open-source document parsers for Word (.docx), Excel (.xlsx/.xls), PowerPoint (.pptx), and PDF (.pdf) using MIT and Apache-2.0 libraries for the Lectio RAG parsing library.</Description>
     <PackageTags>rag;document-parsing;docx;xlsx;xls;pptx;pdf;openxml;closedxml;npoi;pdfpig;pdftoimage;lectio</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

@@ -346,6 +346,66 @@ public sealed class EfDocumentStore<TContext> : IDocumentStore
         MetadataJson = SerializeMap(s.Metadata),
     };
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<StoredSectionSummary>> ListSectionsAsync(
+        string documentId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(documentId);
+
+        return await ReadAsync<IReadOnlyList<StoredSectionSummary>>(async (ctx, ct) =>
+        {
+            // Projection: the content column is measured by the database and never transferred.
+            var rows = await ctx.Set<LectioSectionEntity>().AsNoTracking()
+                .Where(s => s.DocumentId == documentId)
+                .OrderBy(s => s.SectionIndex)
+                .Select(s => new
+                {
+                    s.SectionIndex,
+                    s.PageOrSheetKey,
+                    s.Title,
+                    s.HeadingPathJson,
+                    s.PageNumber,
+                    s.SlideNumber,
+                    s.SheetName,
+                    ContentLength = s.Content.Length,
+                })
+                .ToListAsync(ct).ConfigureAwait(false);
+
+            return rows.Select(r => new StoredSectionSummary
+            {
+                SectionIndex = r.SectionIndex,
+                PageOrSheetKey = r.PageOrSheetKey,
+                Title = r.Title,
+                HeadingPath = DeserializeList(r.HeadingPathJson),
+                PageNumber = r.PageNumber,
+                SlideNumber = r.SlideNumber,
+                SheetName = r.SheetName,
+                ContentLength = r.ContentLength,
+            }).ToList();
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<StoredSectionRecord?> GetSectionByIndexAsync(
+        string documentId,
+        int sectionIndex,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(documentId);
+        ArgumentOutOfRangeException.ThrowIfNegative(sectionIndex);
+
+        return await ReadAsync(async (ctx, ct) =>
+        {
+            LectioSectionEntity? row = await ctx.Set<LectioSectionEntity>().AsNoTracking()
+                .FirstOrDefaultAsync(s => s.DocumentId == documentId && s.SectionIndex == sectionIndex, ct)
+                .ConfigureAwait(false);
+            return row is null ? null : ToRecord(row);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
     private static StoredSectionRecord ToRecord(LectioSectionEntity e) => new()
     {
         DocumentId = e.DocumentId,

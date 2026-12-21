@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http;
 using System.Net.Sockets;
 
@@ -16,6 +17,16 @@ internal sealed class MilvusConnection(MilvusVectorStoreOptions options, Func<IM
 
     private readonly Lazy<IMilvusGateway> _gateway = new(gatewayFactory);
     private int _disposed;
+
+    // Whether each known collection has the optional fields; avoids a describe call per operation.
+    private readonly ConcurrentDictionary<string, bool> _optionalFields = new(StringComparer.Ordinal);
+
+    public bool? GetOptionalFields(string collection) =>
+        _optionalFields.TryGetValue(collection, out bool value) ? value : null;
+
+    public void SetOptionalFields(string collection, bool present) => _optionalFields[collection] = present;
+
+    public void ForgetCollection(string collection) => _optionalFields.TryRemove(collection, out _);
 
     public MilvusVectorStoreOptions Options => options;
 

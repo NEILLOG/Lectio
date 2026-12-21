@@ -44,4 +44,11 @@ public sealed record ChunkSourceMetadata
     /// Hierarchical heading path inherited by this chunk.
     /// </summary>
     public IReadOnlyList<string> HeadingPath { get; init; } = [];
+
+    /// <summary>
+    /// Zero-based index of the <see cref="DocumentSection"/> in <see cref="ParsedDocument.Sections"/> that this chunk
+    /// came from, or <see langword="null"/> when the chunker or the stored record does not provide it.
+    /// Unlike <see cref="HeadingPath"/>, it identifies the section uniquely, even when two sections share a title.
+    /// </summary>
+    public int? SectionIndex { get; init; }
 }

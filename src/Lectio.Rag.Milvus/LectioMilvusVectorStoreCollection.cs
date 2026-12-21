@@ -73,6 +73,8 @@ internal sealed class LectioMilvusVectorStoreCollection : VectorStoreCollection<
             {
                 throw Incompatible(reason);
             }
+
+            _connection.SetOptionalFields(Name, MilvusRecordMapper.HasOptionalFields(schema));
         }
         else
         {
@@ -83,6 +85,7 @@ internal sealed class LectioMilvusVectorStoreCollection : VectorStoreCollection<
                 "create collection",
                 (g, ct) => g.CreateCollectionAsync(Name, MilvusRecordMapper.CreateSchema(dimensions, _options), ct),
                 cancellationToken).ConfigureAwait(false);
+            _connection.SetOptionalFields(Name, true);
         }
 
         await EnsureIndexAsync(cancellationToken).ConfigureAwait(false);
@@ -188,6 +191,7 @@ internal sealed class LectioMilvusVectorStoreCollection : VectorStoreCollection<
 
         List<LectioVectorRecord> batch = [];
         long batchSize = 0;
+        bool? includeOptional = null;
         for (int i = 0; i < validated.Count; i++)
         {
             (LectioVectorRecord record, long size) = validated[i];
@@ -212,7 +216,8 @@ internal sealed class LectioMilvusVectorStoreCollection : VectorStoreCollection<
 
         async Task FlushAsync()
         {
-            IReadOnlyList<FieldData> fields = MilvusRecordMapper.ToFieldData(batch);
+            includeOptional ??= await HasOptionalFieldsAsync(LectioStage.Indexing, cancellationToken).ConfigureAwait(false);
+            IReadOnlyList<FieldData> fields = MilvusRecordMapper.ToFieldData(batch, includeOptional.Value);
             await _connection.RunAsync(
                 LectioStage.Indexing, "upsert", (g, ct) => g.UpsertAsync(Name, fields, ct), cancellationToken).ConfigureAwait(false);
             batch.Clear();
@@ -277,7 +282,8 @@ internal sealed class LectioMilvusVectorStoreCollection : VectorStoreCollection<
             }
 
             bool includeVectors = options?.IncludeVectors ?? false;
-            SearchParameters parameters = CreateSearchParameters(filter.Expression, top, skip, includeVectors);
+            bool includeOptional = await HasOptionalFieldsAsync(LectioStage.Searching, token).ConfigureAwait(false);
+            SearchParameters parameters = CreateSearchParameters(filter.Expression, top, skip, includeVectors, includeOptional);
             MilvusSearchPage page = await RunLoadedAsync(
                 LectioStage.Searching,
                 "search",
@@ -385,7 +391,7 @@ internal sealed class LectioMilvusVectorStoreCollection : VectorStoreCollection<
             $"Search input type '{typeof(TInput).Name}' is not supported. Provide ReadOnlyMemory<float>, float[], or Embedding<float>."),
     };
 
-    private SearchParameters CreateSearchParameters(string? expression, int top, int skip, bool includeVectors)
+    private SearchParameters CreateSearchParameters(string? expression, int top, int skip, bool includeVectors, bool includeOptional)
     {
         SearchParameters parameters = new()
         {
@@ -405,7 +411,7 @@ internal sealed class LectioMilvusVectorStoreCollection : VectorStoreCollection<
                 Math.Max(_options.HnswEfSearch, top + skip).ToString(CultureInfo.InvariantCulture);
         }
 
-        foreach (string field in MilvusRecordMapper.OutputFields(includeVectors))
+        foreach (string field in MilvusRecordMapper.OutputFields(includeVectors, includeOptional))
         {
             parameters.OutputFields.Add(field);
         }
@@ -422,7 +428,8 @@ internal sealed class LectioMilvusVectorStoreCollection : VectorStoreCollection<
             parameters.Offset = skip;
         }
 
-        foreach (string field in MilvusRecordMapper.OutputFields(includeVectors))
+        bool includeOptional = await HasOptionalFieldsAsync(LectioStage.Indexing, cancellationToken).ConfigureAwait(false);
+        foreach (string field in MilvusRecordMapper.OutputFields(includeVectors, includeOptional))
         {
             parameters.OutputFields.Add(field);
         }
@@ -430,6 +437,43 @@ internal sealed class LectioMilvusVectorStoreCollection : VectorStoreCollection<
         IReadOnlyList<FieldData> fields = await RunLoadedAsync(
             LectioStage.Indexing, "query", (g, ct) => g.QueryAsync(Name, expression, parameters, ct), cancellationToken).ConfigureAwait(false);
         return MilvusRecordMapper.ToRecords(fields, includeVectors, LectioStage.Indexing);
+    }
+
+    /// <summary>
+    /// Whether the collection has the fields added after 0.2.0. Unknown collections (for example ones that do not exist)
+    /// are treated as current and not cached, so the actual operation reports the same error as before.
+    /// </summary>
+    private async Task<bool> HasOptionalFieldsAsync(LectioStage stage, CancellationToken cancellationToken)
+    {
+        if (_connection.GetOptionalFields(Name) is { } known)
+        {
+            return known;
+        }
+
+        CollectionSchema? schema = await _connection.RunAsync(
+            stage,
+            "describe collection",
+            async (g, ct) =>
+            {
+                try
+                {
+                    return await g.DescribeCollectionAsync(Name, ct).ConfigureAwait(false);
+                }
+                catch (MilvusException ex) when (ex.ErrorCode == MilvusErrorCode.CollectionNotFound)
+                {
+                    return null;
+                }
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        if (schema is null)
+        {
+            return true;
+        }
+
+        bool present = MilvusRecordMapper.HasOptionalFields(schema);
+        _connection.SetOptionalFields(Name, present);
+        return present;
     }
 
     /// <summary>Reads need a loaded collection; one that was released or never finished loading is loaded on demand.</summary>

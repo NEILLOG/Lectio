@@ -17,6 +17,22 @@ public sealed class EfDocumentStoreSpecificTests
     }
 
     [Fact]
+    public async Task ListSections_DoesNotTransferSectionContent()
+    {
+        using SqliteHarness h = new();
+        await h.Store.UpsertDocumentAsync(DocumentStoreContractTests_Doc("d1"), [Sec("d1", 0), Sec("d1", 1)], ["a"]);
+        int before = h.Commands.Count;
+
+        Assert.Equal(2, (await h.Store.ListSectionsAsync("d1")).Count);
+
+        string sql = Assert.Single(h.Commands.Skip(before));
+        Assert.Contains("\"Content\"", sql, StringComparison.Ordinal);
+        string withoutLength = System.Text.RegularExpressions.Regex.Replace(
+            sql, @"length\([^)]*\)", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        Assert.DoesNotContain("\"Content\"", withoutLength, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Upsert_Twice_LeavesNoRowResidue()
     {
         using SqliteHarness h = new();

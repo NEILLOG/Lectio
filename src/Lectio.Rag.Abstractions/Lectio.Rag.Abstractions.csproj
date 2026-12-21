@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>Lectio.Rag.Abstractions</PackageId>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Description>Standard RAG storage, vector record, reranking, and ingestion/retrieval pipeline contracts built on Microsoft.Extensions.AI and Microsoft.Extensions.VectorData abstractions.</Description>
     <PackageTags>rag;vector-data;embeddings;reranking;abstractions;lectio</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

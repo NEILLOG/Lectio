@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>Lectio.Abstractions</PackageId>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Description>Core contracts, unified intermediate document models, and vision/chunking abstractions for the Lectio RAG parsing library.</Description>
     <PackageTags>rag;document-parsing;chunking;ocr;vision;abstractions</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

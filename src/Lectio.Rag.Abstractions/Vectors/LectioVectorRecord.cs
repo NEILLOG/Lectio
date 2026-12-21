@@ -119,6 +119,14 @@ public sealed class LectioVectorRecord
     public string? MetadataJson { get; set; }
 
     /// <summary>
+    /// Gets or sets the zero-based index of the source section (see <see cref="ChunkSourceMetadata.SectionIndex"/>),
+    /// usable with <see cref="IDocumentStore.GetSectionByIndexAsync"/>. <see langword="null"/> for records written
+    /// before 0.2.1 or by chunkers that do not report it.
+    /// </summary>
+    [VectorStoreData]
+    public int? SectionIndex { get; set; }
+
+    /// <summary>
     /// Gets or sets the embedding vector for <see cref="Content"/>.
     /// </summary>
     public ReadOnlyMemory<float> Vector { get; set; }
@@ -178,6 +186,7 @@ public sealed class LectioVectorRecord
                 new VectorStoreDataProperty(nameof(RowEnd), typeof(int?)),
                 new VectorStoreDataProperty(nameof(EstimatedTokens), typeof(int)),
                 new VectorStoreDataProperty(nameof(MetadataJson), typeof(string)),
+                new VectorStoreDataProperty(nameof(SectionIndex), typeof(int?)),
                 new VectorStoreVectorProperty(nameof(Vector), typeof(ReadOnlyMemory<float>), dimensions)
                 {
                     DistanceFunction = distanceFunction,
@@ -226,6 +235,7 @@ public sealed class LectioVectorRecord
             RowEnd = chunk.Source.RowEnd,
             EstimatedTokens = chunk.EstimatedTokens,
             MetadataJson = metadata is { Count: > 0 } ? JsonSerializer.Serialize(metadata) : null,
+            SectionIndex = chunk.Source.SectionIndex,
             Vector = vector,
         };
     }
@@ -250,6 +260,7 @@ public sealed class LectioVectorRecord
             RowStart = RowStart,
             RowEnd = RowEnd,
             HeadingPath = HeadingPath is { Length: > 0 } ? HeadingPath : [],
+            SectionIndex = SectionIndex,
         };
     }
 

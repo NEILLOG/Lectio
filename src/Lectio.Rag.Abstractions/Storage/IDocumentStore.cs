@@ -101,4 +101,31 @@ public interface IDocumentStore
         string knowledgeBaseId,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException($"{GetType().Name} does not support deleting a knowledge base.");
+
+    /// <summary>
+    /// Lists the sections of a document without their content, ordered by <see cref="StoredSectionSummary.SectionIndex"/>.
+    /// </summary>
+    /// <remarks>The default implementation throws <see cref="NotSupportedException"/>.</remarks>
+    /// <param name="documentId">Unique identifier of the document.</param>
+    /// <param name="cancellationToken">Token to cancel the asynchronous query operation.</param>
+    /// <returns>The section summaries, or an empty list when the document is unknown.</returns>
+    Task<IReadOnlyList<StoredSectionSummary>> ListSectionsAsync(
+        string documentId,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException($"{GetType().Name} does not support listing sections.");
+
+    /// <summary>
+    /// Retrieves a stored section by its zero-based index, for example the
+    /// <see cref="Lectio.Abstractions.ChunkSourceMetadata.SectionIndex"/> of a retrieval hit.
+    /// </summary>
+    /// <remarks>The default implementation throws <see cref="NotSupportedException"/>.</remarks>
+    /// <param name="documentId">Unique identifier of the parent document.</param>
+    /// <param name="sectionIndex">Zero-based section index; must not be negative.</param>
+    /// <param name="cancellationToken">Token to cancel the asynchronous read operation.</param>
+    /// <returns>The section when found; otherwise, <see langword="null"/>.</returns>
+    Task<StoredSectionRecord?> GetSectionByIndexAsync(
+        string documentId,
+        int sectionIndex,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException($"{GetType().Name} does not support reading sections by index.");
 }

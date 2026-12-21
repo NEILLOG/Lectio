@@ -482,3 +482,25 @@
 - **建議模型**：`flash`；**前置**：上述施工包全數合併並通過 Gate
 - 補齊：Milvus 上的 `DeleteKnowledgeBaseAsync` 整合測試（環境變數開關）；EF（SQLite）＋InMemory 向量庫的全鏈路測試（進度、刪庫、錯誤碼）；README 使用範例與 0.2.0 遷移說明。
 - `dotnet build` 0 警告、`dotnet test` 全綠、`dotnet pack -c Release` 產出全部 `0.2.0` 套件。
+
+
+---
+
+# Phase 6：章節存取（v0.2.1）
+
+來源：整合方回報 0.2.0 整合結果，提出一個通用能力缺口與一項文件補充。只新增成員與一個可為 null 的欄位，不破壞相容。
+
+## SP-20：章節存取與命中對應
+
+- **目的**：從檢索命中可靠地取回所屬章節。0.2.0 的 `HeadingPath` 可能重複或為空，無頁碼文件的 `PageOrSheetKey` 又是未暴露的章節序號。
+- **擁有檔案**：`src/Lectio.Abstractions/Chunking/ChunkSourceMetadata.cs`、`src/Lectio.Chunking/StructureAwareChunker.cs`、`src/Lectio.Rag.Abstractions/{Vectors,Storage}/**`、`src/Lectio.Rag/Storage/**`、`src/Lectio.Rag.EntityFrameworkCore/EfDocumentStore.cs`、`src/Lectio.Rag.Milvus/**` 與對應測試。
+- **介面**：`ChunkSourceMetadata.SectionIndex`（int?，由切片器填入）；`LectioVectorRecord.SectionIndex`（int?，入庫時寫入、檢索時還原到 `Source`）；`IDocumentStore.ListSectionsAsync`、`GetSectionByIndexAsync`（預設拋 `NotSupportedException`）；`StoredSectionSummary`。
+- **預設決策邊界**：
+  - 放在 `ChunkSourceMetadata` 而非 `RetrievalHit`：切片器是唯一知道章節序號的地方，放這裡 `DocumentChunk`、`RetrievalHit.Source` 與 MCP 輸出都能取得。
+  - Milvus：`SectionIndex` 是選用欄位。新集合會建立；舊集合缺此欄位時不視為不相容，寫入時略過、讀取時為 null。集合是否有此欄位以 describe 查一次後快取在連線上。
+  - EF 列出章節用投影，內容只在資料庫內計算長度。
+- **驗收**：InMemory 與 SQLite 共用契約測試；重複標題的 Markdown 黃金測試；0.2.0 形狀的假 gateway 可讀寫且 `SectionIndex` 為 null；Milvus 實機測試涵蓋新欄位（環境變數開關）。
+
+## SP-21：文件補充
+
+- README 與 `docs/releases/0.2.0-handoff.md` 第 5、6 節：整合方回報的實機驗證結果、未驗證項目、HTTP proxy 與 `NO_PROXY` 注意事項、測試環境變數接受 `https://host:port`。

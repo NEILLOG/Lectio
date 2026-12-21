@@ -228,6 +228,63 @@ public abstract class DocumentStoreContractTests
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Store.ListDocumentsAsync("kb", -1));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Store.ListDocumentsAsync("kb", 0, 0));
         await Assert.ThrowsAsync<ArgumentException>(() => Store.DeleteKnowledgeBaseAsync(" "));
+        await Assert.ThrowsAsync<ArgumentException>(() => Store.ListSectionsAsync(" "));
+        await Assert.ThrowsAsync<ArgumentException>(() => Store.GetSectionByIndexAsync(" ", 0));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Store.GetSectionByIndexAsync("d", -1));
+    }
+
+    [Fact]
+    public async Task ListSections_ReturnsSummariesInIndexOrderWithoutContent()
+    {
+        // Inserted out of order, with two sections sharing a title and heading path.
+        StoredSectionRecord first = Section("d1", 0, "1", "第一段內容") with { Title = "概要", HeadingPath = ["手冊", "概要"] };
+        StoredSectionRecord second = Section("d1", 1, "2", "x") with { Title = "流程", HeadingPath = ["手冊", "流程"] };
+        StoredSectionRecord third = Section("d1", 2, "3", "second summary body") with { Title = "概要", HeadingPath = ["手冊", "概要"] };
+        StoredSectionRecord sheet = Section("d1", 3, "Revenue", "rows", sheet: "Revenue") with { SlideNumber = 4, PageNumber = 9 };
+        await Store.UpsertDocumentAsync(Doc("d1", "kb"), [sheet, third, first, second], ["d1:0"]);
+        await Store.UpsertDocumentAsync(Doc("d2", "kb"), [Section("d2", 0, "1", "other")], ["d2:0"]);
+
+        IReadOnlyList<StoredSectionSummary> sections = await Store.ListSectionsAsync("d1");
+
+        Assert.Equal([0, 1, 2, 3], sections.Select(s => s.SectionIndex));
+        Assert.Equal(new StoredSectionSummary
+        {
+            SectionIndex = 2,
+            PageOrSheetKey = "3",
+            Title = "概要",
+            ContentLength = "second summary body".Length,
+        }, sections[2] with { HeadingPath = [] });
+        Assert.Equal(["手冊", "概要"], sections[2].HeadingPath);
+        Assert.Equal(5, sections[0].ContentLength);
+        Assert.Equal(("Revenue", "Revenue", 9, 4), (sections[3].PageOrSheetKey, sections[3].SheetName, sections[3].PageNumber, sections[3].SlideNumber));
+    }
+
+    [Fact]
+    public async Task ListSections_UnknownDocument_ReturnsEmpty()
+    {
+        Assert.Empty(await Store.ListSectionsAsync("missing"));
+        await Store.UpsertDocumentAsync(Doc("d1", "kb"), [], ["d1:0"]);
+        Assert.Empty(await Store.ListSectionsAsync("d1"));
+    }
+
+    [Fact]
+    public async Task GetSectionByIndex_ReturnsThatSectionEvenWhenTitlesRepeat()
+    {
+        StoredSectionRecord first = Section("d1", 0, "1", "first") with { Title = "Same", HeadingPath = ["Same"] };
+        StoredSectionRecord second = Section("d1", 1, "2", "second") with { Title = "Same", HeadingPath = ["Same"] };
+        await Store.UpsertDocumentAsync(Doc("d1", "kb"), [first, second], ["d1:0", "d1:1"]);
+
+        StoredSectionRecord? found = await Store.GetSectionByIndexAsync("d1", 1);
+        Assert.NotNull(found);
+        Assert.Equal(("d1", 1, "2", "second", "Same"), (found.DocumentId, found.SectionIndex, found.PageOrSheetKey, found.Content, found.Title));
+        Assert.Equal(["Same"], found.HeadingPath);
+
+        Assert.Null(await Store.GetSectionByIndexAsync("d1", 2));
+        Assert.Null(await Store.GetSectionByIndexAsync("missing", 0));
+
+        await Store.DeleteDocumentAsync("d1");
+        Assert.Null(await Store.GetSectionByIndexAsync("d1", 0));
+        Assert.Empty(await Store.ListSectionsAsync("d1"));
     }
 
     [Fact]

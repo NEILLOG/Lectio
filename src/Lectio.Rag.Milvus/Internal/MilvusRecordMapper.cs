@@ -29,6 +29,9 @@ internal static class MilvusRecordMapper
     public const string VectorField = nameof(LectioVectorRecord.Vector);
     public const int NullInt32 = int.MinValue;
 
+    /// <summary>Added in 0.2.1. Collections created by 0.2.0 lack it; they stay usable and read it back as null.</summary>
+    public const string SectionIndexField = nameof(LectioVectorRecord.SectionIndex);
+
     private const char NullEscape = '~';
 
     // Default escaping turns each CJK character into six bytes, which would waste the byte-limited VarChar field.
@@ -56,6 +59,7 @@ internal static class MilvusRecordMapper
         new(nameof(LectioVectorRecord.RowStart), true, static r => r.RowStart, static (r, v) => r.RowStart = v),
         new(nameof(LectioVectorRecord.RowEnd), true, static r => r.RowEnd, static (r, v) => r.RowEnd = v),
         new(nameof(LectioVectorRecord.EstimatedTokens), false, static r => r.EstimatedTokens, static (r, v) => r.EstimatedTokens = v!.Value),
+        new(SectionIndexField, true, static r => r.SectionIndex, static (r, v) => r.SectionIndex = v, Optional: true),
     ];
 
     public static FrozenDictionary<string, MilvusFieldKind> Fields { get; } = BuildFieldKinds();
@@ -102,6 +106,11 @@ internal static class MilvusRecordMapper
 
             if (!existing.TryGetValue(name, out FieldSchema? field))
             {
+                if (IsOptional(name))
+                {
+                    continue;
+                }
+
                 return $"field '{name}' is missing";
             }
 
@@ -155,7 +164,11 @@ internal static class MilvusRecordMapper
             new(LectioErrorCodes.VectorStoreFailed, message, stage: LectioStage.Indexing);
     }
 
-    public static IReadOnlyList<FieldData> ToFieldData(IReadOnlyList<LectioVectorRecord> records)
+    /// <summary>Returns whether an existing collection has every optional field (currently only <see cref="SectionIndexField"/>).</summary>
+    public static bool HasOptionalFields(CollectionSchema schema) =>
+        schema.Fields.Any(static f => f.Name == SectionIndexField && f.DataType == MilvusDataType.Int32);
+
+    public static IReadOnlyList<FieldData> ToFieldData(IReadOnlyList<LectioVectorRecord> records, bool includeOptional = true)
     {
         List<FieldData> fields = new(Fields.Count);
         foreach (StringColumn column in StringColumns)
@@ -165,6 +178,11 @@ internal static class MilvusRecordMapper
 
         foreach (IntColumn column in IntColumns)
         {
+            if (column.Optional && !includeOptional)
+            {
+                continue;
+            }
+
             fields.Add(FieldData.Create(column.Name, records.Select(r => column.Get(r) ?? NullInt32).ToArray()));
         }
 
@@ -172,8 +190,8 @@ internal static class MilvusRecordMapper
         return fields;
     }
 
-    public static IEnumerable<string> OutputFields(bool includeVectors) =>
-        Fields.Keys.Where(name => includeVectors || name != VectorField);
+    public static IEnumerable<string> OutputFields(bool includeVectors, bool includeOptional = true) =>
+        Fields.Keys.Where(name => (includeVectors || name != VectorField) && (includeOptional || !IsOptional(name)));
 
     /// <summary>Converts column-oriented results to records. Milvus omits or empties all columns when nothing matched.</summary>
     public static LectioVectorRecord[] ToRecords(IReadOnlyList<FieldData> fields, bool includeVectors, LectioStage stage)
@@ -217,6 +235,11 @@ internal static class MilvusRecordMapper
 
         foreach (IntColumn column in IntColumns)
         {
+            if (column.Optional && !byName.ContainsKey(column.Name))
+            {
+                continue; // collection created before the field existed: the property stays null
+            }
+
             IReadOnlyList<int> data = Column<int>(byName, column.Name, count, stage);
             for (int i = 0; i < count; i++)
             {
@@ -243,6 +266,8 @@ internal static class MilvusRecordMapper
                 LectioErrorCodes.VectorStoreFailed,
                 $"Milvus returned a missing or malformed column for field '{name}'.",
                 stage: stage);
+
+    private static bool IsOptional(string name) => IntColumns.Any(c => c.Optional && c.Name == name);
 
     private static bool IsEscapeRun(string value) => value.AsSpan().TrimStart(NullEscape).IsEmpty;
 
@@ -288,5 +313,6 @@ internal static class MilvusRecordMapper
         string Name,
         bool Nullable,
         Func<LectioVectorRecord, int?> Get,
-        Action<LectioVectorRecord, int?> Set);
+        Action<LectioVectorRecord, int?> Set,
+        bool Optional = false);
 }

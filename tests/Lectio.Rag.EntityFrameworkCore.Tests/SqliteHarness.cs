@@ -1,7 +1,11 @@
 using Lectio.Rag.Abstractions;
 
 using Microsoft.Data.Sqlite;
+using System.Collections.Concurrent;
+using System.Data.Common;
+
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,6 +50,7 @@ public sealed record TestModelOptions(string? Schema = null, string Prefix = "le
 public sealed class SqliteHarness : IDisposable
 {
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private readonly CommandLog _log = new();
     private readonly ServiceProvider _provider;
 
     public SqliteHarness(TestModelOptions? model = null, bool retry = false)
@@ -62,6 +67,7 @@ public sealed class SqliteHarness : IDisposable
                     o.ExecutionStrategy(d => new RetryingTestStrategy(d));
                 }
             })
+            .AddInterceptors(_log)
             .ReplaceService<IModelCacheKeyFactory, TestModelCacheKeyFactory>());
         new LectioRagBuilder(services).UseEfDocumentStore<TestDbContext>();
         _provider = services.BuildServiceProvider();
@@ -78,6 +84,9 @@ public sealed class SqliteHarness : IDisposable
 
     public SqliteConnection Connection => _connection;
 
+    /// <summary>SQL text of every reader command executed so far.</summary>
+    public IReadOnlyCollection<string> Commands => _log.Commands;
+
     public void Dispose()
     {
         _provider.Dispose();
@@ -90,6 +99,18 @@ internal sealed class TestModelCacheKeyFactory : IModelCacheKeyFactory
 {
     public object Create(DbContext context, bool designTime) =>
         context is TestDbContext c ? (typeof(TestDbContext), c.ModelOptions, designTime) : (context.GetType(), designTime);
+}
+
+internal sealed class CommandLog : DbCommandInterceptor
+{
+    public ConcurrentQueue<string> Commands { get; } = new();
+
+    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+    {
+        Commands.Enqueue(command.CommandText);
+        return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+    }
 }
 
 public sealed class TransientTestException : Exception;

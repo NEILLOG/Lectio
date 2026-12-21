@@ -75,6 +75,29 @@ public sealed class WordAndProseChunkingTests
     }
 
     [Fact]
+    public void Chunk_ReportsTheSourceSectionIndexEvenWhenHeadingsRepeat()
+    {
+        var doc = new ParsedDocument
+        {
+            FileName = "handbook.md",
+            FileExtension = ".md",
+            DocumentKind = DocumentKind.Text,
+            Sections =
+            [
+                new DocumentSection { HeadingPath = ["Notes"], Blocks = [new ParagraphBlock("First notes body.")] },
+                new DocumentSection { HeadingPath = ["Empty"], Blocks = [] },
+                new DocumentSection { HeadingPath = ["Notes"], Blocks = [new ParagraphBlock(string.Join(" ", Enumerable.Repeat("Second notes body sentence.", 60)))] },
+            ],
+        };
+
+        var chunks = new StructureAwareChunker().Chunk(doc, new ChunkOptions { MaxTokens = 60, OverlapTokens = 0 });
+
+        Assert.Equal(0, chunks[0].Source.SectionIndex);
+        Assert.True(chunks.Count > 2);
+        Assert.All(chunks.Skip(1), static c => Assert.Equal(2, c.Source.SectionIndex));
+    }
+
+    [Fact]
     public void Chunk_DifferentDocumentSections_NeverBleedsOverlapAcrossSections()
     {
         var doc = new ParsedDocument

@@ -271,7 +271,53 @@ public sealed class LectioMilvusVectorStoreTests
     {
         FakeMilvusGateway gateway = new() { Loaded = false, SearchResult = Page(("a", 1f)) };
         Assert.Single(await Collection(gateway).SearchAsync(Query, 1).ToListAsync());
-        Assert.Equal(["search", "progress", "load", "progress", "search"], gateway.Calls);
+        Assert.Equal(["describe", "search", "progress", "load", "progress", "search"], gateway.Calls);
+    }
+
+    [Fact]
+    public async Task LegacyCollectionWithoutSectionIndexIsWrittenAndReadWithoutIt()
+    {
+        LectioVectorRecord stored = Record("a");
+        stored.SectionIndex = null;
+        FakeMilvusGateway gateway = new()
+        {
+            Schema = MilvusRecordMapperTests.LegacySchema(2),
+            Index = new() { ["index_type"] = "HNSW", ["metric_type"] = "COSINE" },
+            SearchResult = new MilvusSearchPage(["a"], [1f], MilvusRecordMapper.ToFieldData([stored], includeOptional: false)),
+            QueryResult = MilvusRecordMapper.ToFieldData([stored], includeOptional: false),
+        };
+        VectorStoreCollection<string, LectioVectorRecord> collection = Collection(gateway);
+
+        await collection.UpsertAsync([Record("a"), Record("b")]);
+        Assert.DoesNotContain(Assert.Single(gateway.Upserts), f => f.FieldName == MilvusRecordMapper.SectionIndexField);
+
+        VectorSearchResult<LectioVectorRecord> hit = Assert.Single(await collection.SearchAsync(Query, 1).ToListAsync());
+        Assert.Null(hit.Record.SectionIndex);
+        Assert.DoesNotContain(MilvusRecordMapper.SectionIndexField, gateway.Searches.Single().Parameters.OutputFields);
+
+        Assert.Null((await collection.GetAsync("a"))!.SectionIndex);
+        Assert.DoesNotContain(MilvusRecordMapper.SectionIndexField, gateway.Queries.Single().Parameters.OutputFields);
+
+        // The layout is looked up once per store and collection, not per operation.
+        Assert.Single(gateway.Calls, c => c == "describe");
+    }
+
+    [Fact]
+    public async Task NewCollectionStoresAndReturnsSectionIndex()
+    {
+        FakeMilvusGateway gateway = new() { Exists = false };
+        VectorStoreCollection<string, LectioVectorRecord> collection = Collection(gateway);
+        await collection.EnsureCollectionExistsAsync();
+        Assert.Contains(gateway.Schema!.Fields, f => f.Name == MilvusRecordMapper.SectionIndexField);
+
+        await collection.UpsertAsync(Record("a"));
+        FieldData<int> written = (FieldData<int>)Assert.Single(gateway.Upserts).Single(f => f.FieldName == MilvusRecordMapper.SectionIndexField);
+        Assert.Equal([7], written.Data);
+
+        gateway.SearchResult = Page(("a", 1f));
+        Assert.Equal(7, Assert.Single(await collection.SearchAsync(Query, 1).ToListAsync()).Record.SectionIndex);
+        Assert.Contains(MilvusRecordMapper.SectionIndexField, gateway.Searches.Single().Parameters.OutputFields);
+        Assert.DoesNotContain("describe", gateway.Calls);
     }
 
     [Fact]

@@ -85,12 +85,15 @@ public sealed class MilvusIntegrationTests
             a.PageNumber = 3;
             a.SheetName = "";
             a.HeadingPath = ["第一章", "\"節\""];
+            a.SectionIndex = 2;
             await collection.UpsertAsync([a, b, c]);
 
             List<VectorSearchResult<LectioVectorRecord>> hits = await Search(r => r.KnowledgeBaseId == "kb1");
             Assert.Equal(["a:0", "b:0"], hits.Select(h => h.Record.Id));
             Assert.Equal(1, hits[0].Score!.Value, 3);
             Assert.Equal(0, hits[1].Score!.Value, 3);
+            Assert.Equal(2, hits[0].Record.SectionIndex);
+            Assert.Null(hits[1].Record.SectionIndex);
             Assert.Equal(["c:0"], (await Search(r => r.KnowledgeBaseId == oddKb)).Select(h => h.Record.Id));
 
             string[] kinds = ["Word", "Excel"];

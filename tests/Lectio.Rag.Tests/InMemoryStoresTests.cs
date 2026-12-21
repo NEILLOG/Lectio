@@ -9,6 +9,36 @@ namespace Lectio.Rag.Tests;
 public sealed class InMemoryStoresTests
 {
     [Fact]
+    public async Task SectionIndex_RoundTripsThroughVectorRecordAndInMemoryCollection()
+    {
+        DocumentChunk chunk = new()
+        {
+            Index = 3,
+            Content = "body",
+            EstimatedTokens = 1,
+            Source = new ChunkSourceMetadata { FileName = "a.md", DocumentKind = DocumentKind.Text, SectionIndex = 5 },
+        };
+        LectioVectorRecord record = LectioVectorRecord.FromChunk(chunk, "doc", "kb", new float[] { 1f, 0f });
+        Assert.Equal(5, record.SectionIndex);
+        Assert.Equal(5, record.ToChunkSourceMetadata().SectionIndex);
+        Assert.Contains(
+            LectioVectorRecord.CreateCollectionDefinition(2).Properties,
+            static p => p.Name == nameof(LectioVectorRecord.SectionIndex) && p.Type == typeof(int?));
+
+        using InMemoryLectioVectorStore store = new();
+        VectorStoreCollection<string, LectioVectorRecord> collection =
+            store.GetCollection<string, LectioVectorRecord>("c", LectioVectorRecord.CreateCollectionDefinition(2));
+        await collection.EnsureCollectionExistsAsync();
+        await collection.UpsertAsync(record);
+
+        Assert.Equal(5, (await collection.GetAsync(record.Id))!.SectionIndex);
+        Assert.Equal(5, (await collection.SearchAsync(new float[] { 1f, 0f }, 1).SingleAsync()).Record.SectionIndex);
+
+        LectioVectorRecord legacy = LectioVectorRecord.FromChunk(chunk with { Source = chunk.Source with { SectionIndex = null } }, "doc", "kb", new float[] { 1f, 0f });
+        Assert.Null(legacy.ToChunkSourceMetadata().SectionIndex);
+    }
+
+    [Fact]
     public async Task InMemoryDocumentStore_SupportsCrudNormalizationAndKnowledgeBaseSummaries()
     {
         InMemoryDocumentStore store = new();

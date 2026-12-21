@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>Lectio.Mcp</PackageId>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Description>Pluggable Model Context Protocol (MCP) server wrapper and contracts for RAG knowledge base querying in the Lectio ecosystem.</Description>
     <PackageTags>rag;mcp;model-context-protocol;aspnetcore;lectio</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

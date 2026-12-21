@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>Lectio.Parsers.Aspose</PackageId>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Description>Enterprise document parsers powered by Aspose (Word, Excel, PowerPoint, PDF) with cross-platform SkiaSharp rendering and conditional licensing for the Lectio RAG parsing library.</Description>
     <PackageTags>rag;document-parsing;aspose;word;excel;powerpoint;pdf;lectio</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

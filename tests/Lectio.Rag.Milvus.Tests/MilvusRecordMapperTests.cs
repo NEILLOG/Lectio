@@ -28,8 +28,43 @@ public sealed class MilvusRecordMapperTests
         RowEnd = 20,
         EstimatedTokens = 99,
         MetadataJson = "{\"k\":\"v\"}",
+        SectionIndex = 7,
         Vector = new float[] { 0.5f, -1f },
     };
+
+    /// <summary>The schema 0.2.0 created: every current field except <see cref="LectioVectorRecord.SectionIndex"/>.</summary>
+    internal static CollectionSchema LegacySchema(int dimensions)
+    {
+        CollectionSchema schema = MilvusRecordMapper.CreateSchema(dimensions, Options);
+        schema.Fields.Remove(schema.Fields.Single(f => f.Name == MilvusRecordMapper.SectionIndexField));
+        return schema;
+    }
+
+    [Fact]
+    public void CollectionsWithoutSectionIndexStayCompatibleAndReadNull()
+    {
+        CollectionSchema legacy = LegacySchema(2);
+        Assert.Null(MilvusRecordMapper.FindIncompatibility(legacy, 2));
+        Assert.False(MilvusRecordMapper.HasOptionalFields(legacy));
+        Assert.True(MilvusRecordMapper.HasOptionalFields(MilvusRecordMapper.CreateSchema(2, Options)));
+
+        IReadOnlyList<FieldData> written = MilvusRecordMapper.ToFieldData([Full()], includeOptional: false);
+        Assert.DoesNotContain(written, f => f.FieldName == MilvusRecordMapper.SectionIndexField);
+        Assert.DoesNotContain(MilvusRecordMapper.SectionIndexField, MilvusRecordMapper.OutputFields(includeVectors: false, includeOptional: false));
+        Assert.Contains(MilvusRecordMapper.SectionIndexField, MilvusRecordMapper.OutputFields(includeVectors: false));
+
+        LectioVectorRecord read = Assert.Single(MilvusRecordMapper.ToRecords(written, includeVectors: false, LectioStage.Searching));
+        Assert.Null(read.SectionIndex);
+        Assert.Equal(4, read.ChunkIndex);
+    }
+
+    [Fact]
+    public void SectionIndexWithTheWrongTypeIsIncompatible()
+    {
+        CollectionSchema schema = LegacySchema(2);
+        schema.Fields.Add(FieldSchema.CreateVarchar(MilvusRecordMapper.SectionIndexField, 10));
+        Assert.Contains(MilvusRecordMapper.SectionIndexField, MilvusRecordMapper.FindIncompatibility(schema, 2));
+    }
 
     [Fact]
     public void RoundTripsEveryField()
@@ -62,7 +97,7 @@ public sealed class MilvusRecordMapperTests
     {
         CollectionSchema schema = MilvusRecordMapper.CreateSchema(2560, Options);
 
-        Assert.Equal(17, schema.Fields.Count);
+        Assert.Equal(18, schema.Fields.Count);
         Assert.Empty(schema.Functions);
         Assert.False(schema.EnableDynamicFields);
         Assert.All(schema.Fields, f => Assert.False(f.Nullable));

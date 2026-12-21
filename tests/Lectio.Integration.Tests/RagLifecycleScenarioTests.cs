@@ -59,6 +59,47 @@ public sealed class RagLifecycleScenarioTests
 
     [Theory]
     [MemberData(nameof(Backends))]
+    public async Task Hit_SectionIndex_FindsTheRightSectionWhenHeadingsRepeat(string backend)
+    {
+        await using ScenarioHost host = ScenarioHost.Create(backend);
+        const string markdown = """
+            # 員工手冊
+
+            ## 注意事項
+
+            Leave requests must be filed three days ahead with the team lead.
+
+            ## 報銷
+
+            Expense claims are reviewed every Friday afternoon.
+
+            ## 注意事項
+
+            Turbine maintenance receipts expire after thirty days.
+            """;
+        await host.IngestTextAsync("handbook", "kb", markdown, "handbook.md");
+
+        IReadOnlyList<StoredSectionSummary> sections = await host.Store.ListSectionsAsync("handbook");
+        StoredSectionSummary[] repeated = [.. sections.Where(static s => s.HeadingPath.Count > 0 && s.HeadingPath[^1] == "注意事項")];
+        Assert.Equal(2, repeated.Length);
+        Assert.Equal(repeated[0].HeadingPath, repeated[1].HeadingPath);
+
+        RetrievalHit hit = (await host.SearchAsync("turbine maintenance receipts", "kb")).Hits[0];
+        Assert.Equal("handbook", hit.DocumentId);
+        Assert.Equal(repeated[1].SectionIndex, hit.Source.SectionIndex);
+
+        StoredSectionRecord? section = await host.Store.GetSectionByIndexAsync("handbook", hit.Source.SectionIndex!.Value);
+        Assert.NotNull(section);
+        Assert.Contains("Turbine maintenance receipts", section.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("Leave requests", section.Content, StringComparison.Ordinal);
+        Assert.Equal(repeated[1].ContentLength, section.Content.Length);
+
+        RetrievalHit leave = (await host.SearchAsync("leave requests filed ahead", "kb")).Hits[0];
+        Assert.Equal(repeated[0].SectionIndex, leave.Source.SectionIndex);
+    }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
     public async Task DeleteKnowledgeBase_RemovesOnlyThatKnowledgeBaseAndIsRepeatable(string backend)
     {
         await using ScenarioHost host = ScenarioHost.Create(backend);

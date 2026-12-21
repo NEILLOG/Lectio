@@ -137,6 +137,7 @@ public sealed class LectioMilvusVectorStore : VectorStore
 
     internal static async Task EnsureDeletedAsync(MilvusConnection connection, string name, CancellationToken cancellationToken)
     {
+        connection.ForgetCollection(name);
         if (!await ExistsAsync(connection, name, LectioStage.Deleting, cancellationToken).ConfigureAwait(false))
         {
             return;

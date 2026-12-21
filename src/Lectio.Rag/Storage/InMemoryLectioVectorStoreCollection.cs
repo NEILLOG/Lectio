@@ -396,6 +396,7 @@ public sealed class InMemoryLectioVectorStoreCollection<TKey, TRecord> : VectorS
                 RowEnd = lvr.RowEnd,
                 EstimatedTokens = lvr.EstimatedTokens,
                 MetadataJson = lvr.MetadataJson,
+                SectionIndex = lvr.SectionIndex,
                 Vector = includeVectors ? lvr.Vector.ToArray() : default,
             };
 

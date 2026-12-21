@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>Lectio.Chunking</PackageId>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Description>Structure-aware document chunking engine for the Lectio RAG parsing library, supporting table header re-injection, HTML span preservation, heading inheritance, and slide-aware segmentation.</Description>
     <PackageTags>rag;chunking;document-parsing;markdown;html-table;token-counting</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

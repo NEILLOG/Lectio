@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>Lectio.Rag</PackageId>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Description>Standard RAG ingestion/retrieval pipelines, OpenAI-compatible embedding generator, HTTP reranker, and in-memory stores for Lectio.</Description>
     <PackageTags>rag;embeddings;reranker;vector-store;pipeline;lectio</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

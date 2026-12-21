@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>Lectio.Rag.Milvus</PackageId>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Description>Milvus 2.4+ vector store for Lectio RAG pipelines, built on Milvus.Client and Microsoft.Extensions.VectorData abstractions.</Description>
     <PackageTags>rag;milvus;vector-store;vector-data;lectio</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
