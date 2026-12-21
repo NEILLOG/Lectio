@@ -57,6 +57,20 @@ public sealed class LectioRagServiceCollectionExtensionsTests
     }
 
     [Fact]
+    public async Task ConfigureIngestion_ReachesResolvedPipeline()
+    {
+        ServiceCollection services = new();
+        services.AddSingleton<ILectioPipeline>(CreateStubLectioPipeline());
+        services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(
+            new FakeEmbeddingGenerator(static inputs => inputs.Select(static _ => new[] { 1f, 0f }).ToArray()));
+        services.AddLectioRag().UseInMemoryStores().ConfigureIngestion(static o => o.ProgressBatchSize = 0);
+
+        await using ServiceProvider provider = services.BuildServiceProvider();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => provider.GetRequiredService<IIngestionPipeline>());
+    }
+
+    [Fact]
     public void AddLectioRag_RespectsExternallyPreRegisteredServices_AndScopedDocumentStore()
     {
         ServiceCollection services = new();

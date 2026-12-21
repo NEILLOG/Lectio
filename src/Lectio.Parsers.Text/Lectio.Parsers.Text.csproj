@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>Lectio.Parsers.Text</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Description>Plain text, Markdown, source code, CSV/TSV, and standalone image parsers with automatic encoding detection for the Lectio RAG parsing library.</Description>
     <PackageTags>rag;document-parsing;text;markdown;csv;encoding;image;lectio</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

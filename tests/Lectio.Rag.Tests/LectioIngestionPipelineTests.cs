@@ -283,8 +283,10 @@ public sealed class LectioIngestionPipelineTests
             new LectioVectorStoreOptions { CollectionName = "chunks", VectorDimensions = 2 });
 
         await using MemoryStream ms = new(Encoding.UTF8.GetBytes("data"));
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        LectioException ex = await Assert.ThrowsAsync<LectioException>(() =>
             pipeline.IngestAsync(ms, new IngestionRequest { DocumentId = "doc-fail", FileName = "fail.txt" }));
+        Assert.Equal(LectioErrorCodes.DocumentStoreFailed, ex.Code);
+        Assert.IsType<InvalidOperationException>(ex.InnerException);
 
         VectorStoreCollection<string, LectioVectorRecord> collection = vectorStore.GetCollection<string, LectioVectorRecord>(
             "chunks",

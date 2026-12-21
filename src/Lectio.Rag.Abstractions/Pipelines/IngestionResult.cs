@@ -1,7 +1,7 @@
 namespace Lectio.Rag.Abstractions;
 
 /// <summary>
-/// Summary produced upon completion of <see cref="IIngestionPipeline.IngestAsync"/>.
+/// Summary produced upon completion of <see cref="IIngestionPipeline"/>.
 /// </summary>
 public sealed record IngestionResult
 {

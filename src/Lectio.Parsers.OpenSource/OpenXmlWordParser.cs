@@ -77,23 +77,21 @@ public sealed partial class OpenXmlWordParser : IDocumentParser
         }
         else
         {
-            using var memoryStream = new MemoryStream(rawBytes, writable: false);
-            WordprocessingDocument doc;
-            try
+            if (ParseFailures.IsCompoundFile(rawBytes))
             {
-                doc = WordprocessingDocument.Open(memoryStream, isEditable: false);
-            }
-            catch (Exception ex) when (!string.IsNullOrEmpty(request.Password) && ex is OpenXmlPackageException or InvalidDataException)
-            {
-                throw new NotSupportedException(
-                    "Password-protected .docx files are not supported by OpenXmlWordParser.",
-                    ex);
+                throw ParseFailures.PasswordProtected("Word", !string.IsNullOrEmpty(request.Password));
             }
 
-            using (doc)
+            try
             {
+                using var memoryStream = new MemoryStream(rawBytes, writable: false);
+                using WordprocessingDocument doc = WordprocessingDocument.Open(memoryStream, isEditable: false);
                 CollectPackageMetadata(doc, extractedMeta);
                 sections = ExtractSections(doc, cancellationToken);
+            }
+            catch (Exception ex) when (OpenXmlFailureClassifier.IsDamagedPackage(ex))
+            {
+                throw ParseFailures.Corrupted("Word", ex);
             }
         }
 

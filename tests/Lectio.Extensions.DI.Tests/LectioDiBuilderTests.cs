@@ -194,7 +194,7 @@ public sealed class LectioDiBuilderTests
     }
 
     [Fact]
-    public async Task ProcessAsync_UnsupportedExtension_ThrowsNotSupportedException()
+    public async Task ProcessAsync_UnsupportedExtension_ThrowsUnsupportedFormat()
     {
         var services = new ServiceCollection();
         services.AddLectio().UseTextParsers();
@@ -203,9 +203,11 @@ public sealed class LectioDiBuilderTests
         ILectioPipeline pipeline = sp.GetRequiredService<ILectioPipeline>();
 
         await using var stream = new MemoryStream([1, 2, 3]);
-        NotSupportedException ex = await Assert.ThrowsAsync<NotSupportedException>(() =>
+        LectioException ex = await Assert.ThrowsAsync<LectioException>(() =>
             pipeline.ProcessAsync(stream, new ParseRequest("archive.7z")));
 
+        Assert.Equal(LectioErrorCodes.UnsupportedFormat, ex.Code);
+        Assert.Equal(LectioStage.Parsing, ex.Stage);
         Assert.Contains(".7z", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 

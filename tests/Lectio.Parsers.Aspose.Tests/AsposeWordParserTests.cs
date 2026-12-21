@@ -151,8 +151,10 @@ public sealed class AsposeWordParserTests
             p => p.Text.Contains("機密合約條款", StringComparison.Ordinal));
 
         encryptedStream.Position = 0;
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        LectioException wrongPassword = await Assert.ThrowsAsync<LectioException>(() =>
             parser.ParseAsync(encryptedStream, new ParseRequest("secret.docx") { Password = "wrong-password" }));
+        Assert.Equal(LectioErrorCodes.PasswordProtected, wrongPassword.Code);
+        Assert.IsAssignableFrom<Exception>(wrongPassword.InnerException);
     }
 
     private static byte[] CreateComplexWordDocument(byte[] samplePng, SaveFormat format)

@@ -100,8 +100,10 @@ public sealed class AsposePowerPointParserTests
         Assert.Single(unlocked.Sections);
 
         encryptedStream.Position = 0;
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        LectioException wrongPassword = await Assert.ThrowsAsync<LectioException>(() =>
             parser.ParseAsync(encryptedStream, new ParseRequest("secret.pptx") { Password = "wrong" }));
+        Assert.Equal(LectioErrorCodes.PasswordProtected, wrongPassword.Code);
+        Assert.IsAssignableFrom<Exception>(wrongPassword.InnerException);
     }
 
     private static byte[] CreateComplexPresentation(byte[] samplePng, SaveFormat format)

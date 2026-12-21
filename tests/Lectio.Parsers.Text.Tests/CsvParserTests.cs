@@ -107,13 +107,17 @@ public sealed class CsvParserTests
     }
 
     [Fact]
-    public async Task ParseAsync_ExceedsMaxFileSizeLimit_ThrowsInvalidOperationException()
+    public async Task ParseAsync_ExceedsMaxFileSizeLimit_ThrowsFileTooLarge()
     {
         byte[] payload = Encoding.UTF8.GetBytes("A,B,C\n1,2,3\n4,5,6\n");
         var parser = new CsvParser(new TextParserOptions { MaxFileSizeBytes = 10 });
         using var stream = new MemoryStream(payload);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        LectioException ex = await Assert.ThrowsAsync<LectioException>(
             () => parser.ParseAsync(stream, new ParseRequest("large.csv")));
+
+        Assert.Equal(LectioErrorCodes.FileTooLarge, ex.Code);
+        Assert.False(ex.IsTransient);
+        Assert.DoesNotContain("large.csv", ex.Message, StringComparison.Ordinal);
     }
 }

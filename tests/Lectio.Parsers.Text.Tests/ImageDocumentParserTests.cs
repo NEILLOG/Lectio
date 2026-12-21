@@ -77,14 +77,16 @@ public sealed class ImageDocumentParserTests
     }
 
     [Fact]
-    public async Task ParseAsync_ExceedsMaxFileSizeLimit_ThrowsInvalidOperationException()
+    public async Task ParseAsync_ExceedsMaxFileSizeLimit_ThrowsFileTooLarge()
     {
         byte[] payload = new byte[512];
         var parser = new ImageDocumentParser(new TextParserOptions { MaxFileSizeBytes = 1024 });
         using var stream = new MemoryStream(payload);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        LectioException ex = await Assert.ThrowsAsync<LectioException>(
             () => parser.ParseAsync(stream, new ParseRequest("huge.png") { MaxFileSizeBytes = 256 }));
+
+        Assert.Equal(LectioErrorCodes.FileTooLarge, ex.Code);
     }
 
     [Fact]

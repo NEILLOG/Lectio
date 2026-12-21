@@ -169,7 +169,7 @@ public sealed class PlainTextParserTests
     }
 
     [Fact]
-    public async Task ParseAsync_ExceedsMaxFileSizeLimit_ThrowsInvalidOperationException()
+    public async Task ParseAsync_ExceedsMaxFileSizeLimit_ThrowsFileTooLarge()
     {
         byte[] payload = Encoding.UTF8.GetBytes(new string('A', 256));
         var parser = new PlainTextParser(new TextParserOptions { MaxFileSizeBytes = 1024 });
@@ -177,10 +177,54 @@ public sealed class PlainTextParserTests
         using var seekableStream = new MemoryStream(payload);
         var request = new ParseRequest("oversize.txt") { MaxFileSizeBytes = 100 };
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => parser.ParseAsync(seekableStream, request));
+        LectioException seekableError = await Assert.ThrowsAsync<LectioException>(() => parser.ParseAsync(seekableStream, request));
+        Assert.Equal(LectioErrorCodes.FileTooLarge, seekableError.Code);
+        Assert.Equal(LectioStage.Reading, seekableError.Stage);
 
         using var nonSeekableStream = new NonSeekableMemoryStream(payload);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => parser.ParseAsync(nonSeekableStream, request));
+        LectioException nonSeekableError = await Assert.ThrowsAsync<LectioException>(() => parser.ParseAsync(nonSeekableStream, request));
+        Assert.Equal(LectioErrorCodes.FileTooLarge, nonSeekableError.Code);
+    }
+
+    [Fact]
+    public async Task ParseAsync_CallerStreamFailure_PropagatesIoExceptionWithoutClassifyingAsCorrupted()
+    {
+        var parser = new PlainTextParser();
+        using var stream = new FailingStream();
+
+        await Assert.ThrowsAsync<IOException>(() => parser.ParseAsync(stream, new ParseRequest("notes.txt")));
+    }
+
+    private sealed class FailingStream : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("connection reset");
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            throw new IOException("connection reset");
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     [Fact]

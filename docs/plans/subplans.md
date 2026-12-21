@@ -395,3 +395,90 @@
 - 整個 `Lectio.slnx` 執行 `dotnet build`（零警告）與 `dotnet test` 100% 通過。
 - `dotnet pack -c Release` 全部 `src/*` 套件打包成功。
 - 確認專案依賴圖無任何循環依賴，且 `Lectio.Abstractions` 與 `Lectio.Extensions.DI` 未受額外套件污染。
+
+---
+
+# Phase 5：儲存轉接、進度、錯誤碼與知識庫生命週期（v0.2.0）
+
+> **共同前提**
+> - 公開契約已由中控凍結於 `src/Lectio.Abstractions`（`LectioStage`、`PipelineProgress`、`LectioException`、`LectioErrorCodes`、`ILectioPipeline.ProcessAsync` 進度多載）與 `src/Lectio.Rag.Abstractions`（`IngestionProgress`、`IIngestionPipeline` 進度多載與 `DeleteKnowledgeBaseAsync`、`IDocumentStore.ListDocumentsAsync`／`DeleteKnowledgeBaseAsync`、`EmbeddingProperties`、`AnyOfFilters`）。施工時**不得修改契約**；認為契約有誤時寫進回報。
+> - 介面新增成員皆為有預設實作的介面成員，第三方實作不會編譯失敗。
+> - 通用元件庫紅線：不得出現發布、使用者、權限、分享、租戶、物件儲存、工作佇列等呼叫端概念，不含中文 UI 訊息。
+> - 錯誤訊息用英文技術描述，**不含文件內容**，也不串接第三方例外的 `Message`（可能含內容）；原例外放 `InnerException`。
+> - `OperationCanceledException`（呼叫端取消）與參數錯誤（`ArgumentException` 系列）、`NotSupportedException`（程式用法錯誤）不包裝成 `LectioException`。
+
+## SP-14：`Lectio.Rag.Milvus`
+
+- **建議模型**：`pro`
+- **擁有檔案**：`src/Lectio.Rag.Milvus/**`、`tests/Lectio.Rag.Milvus.Tests/**`
+- **預設決策邊界**：
+  - 僅用 `Milvus.Client` 3.0.1；同時支援 Milvus 2.4 與 2.6，因此不用 nullable 欄位、不建 full-text／稀疏索引、不用 2.5 以後才有的語法。
+  - 只支援 `VectorStoreCollection<string, LectioVectorRecord>`；其他 key／record 型別與動態集合拋 `NotSupportedException`。
+  - `int?` 的 null 以哨兵值 `int.MinValue` 保存；`string?` 的 null 必須能與空字串區分並還原（做法自訂並記錄）；`string[]` 存 JSON 字串。
+  - 距離與索引：集合 definition 有指定時優先，否則採 `MilvusVectorStoreOptions`（預設 COSINE、HNSW）。回傳分數維持 MEVD 語意（Cosine similarity 越大越相近）；無法正確對應的距離函式拋 `NotSupportedException`。
+  - 一致性預設 `Strong`，確保寫入後可立即查到、刪除後立即查不到；可由 Options 調整搜尋的一致性。
+  - 過濾值必須正確跳脫（引號、反斜線、控制字元），不可注入運算式。
+  - 伺服器錯誤以 `LectioException` 拋出：無法連線、逾時、服務暫時不可用為 `vector_store_unavailable`（`IsTransient = true`）；其餘（維度不符、欄位過長、集合名稱不合法以外的伺服器拒絕）為 `vector_store_failed`。`Stage`：搜尋 `Searching`、刪除 `Deleting`、其餘 `Indexing`。
+  - 連線於第一次使用時才建立；不寫死位址；帳密與 Token 不得出現在例外訊息或記錄。
+
+### 實作任務
+1. `MilvusVectorStoreOptions`：`Host`、`Port`、`UseSsl`、`Database`、`Username`、`Password`、`Token`、距離、索引種類與 HNSW 參數、VarChar 長度上限、批次大小、一致性；建構時驗證。
+2. `LectioMilvusVectorStore : VectorStore` 與集合實作：存在檢查、建立（schema＋索引＋load）、刪除集合、`GetAsync`（key／多 key／filter＋skip/top）、`UpsertAsync`（單筆／批次，自動分批）、`DeleteAsync`（單筆／多筆，自動分批）、`SearchAsync`（含 `Filter`、`Skip`、`ScoreThreshold`、`IncludeVectors`）、`GetService`。既有集合維度不符時明確失敗。不支援的選項（例如 `OrderBy`）拋 `NotSupportedException`。
+3. 過濾轉譯：字串／整數／`int?` 欄位 `==`、`AND`、`OR`，以及多值 any-of（`Enumerable.Contains`、`List<T>.Contains`、C# 14 產生的 `MemoryExtensions.Contains` span 形式）；值可為常數或閉包變數。`int?` 與 null 比較轉為哨兵值。其他運算式一律 `NotSupportedException`。
+4. `ILectioRagBuilder.UseMilvusVectorStore(Action<MilvusVectorStoreOptions>)`，singleton，命名空間與既有 DI 擴充一致。
+5. 測試：過濾轉譯、跳脫、記錄映射往返、Options 驗證、DI。整合測試以 `LECTIO_TEST_MILVUS_2_4`／`LECTIO_TEST_MILVUS_2_6`（格式 `http(s)://host:port` 或 `host:port`，帳密以 `LECTIO_TEST_MILVUS_TOKEN` 選填）開關，未設定時顯示為 Skipped；每版跑 upsert → 帶 KnowledgeBaseId 過濾搜尋 → any-of → 刪除，使用隨機集合名並於結束時清掉。
+
+## SP-15：`Lectio.Rag.EntityFrameworkCore`
+
+- **建議模型**：`flash`
+- **擁有檔案**：`src/Lectio.Rag.EntityFrameworkCore/**`、`tests/Lectio.Rag.EntityFrameworkCore.Tests/**`、`src/Lectio.Rag/Storage/InMemoryDocumentStore.cs`、`tests/Lectio.Rag.Tests/InMemoryStoresTests.cs`
+- **預設決策邊界**：
+  - 只引用 `Microsoft.EntityFrameworkCore.Relational`；provider 只出現在測試。
+  - `UseEfDocumentStore<TContext>()` 每次操作以 `IServiceScopeFactory` 開新 scope 取得 `TContext`，不污染呼叫端的 ChangeTracker，也不會連帶儲存呼叫端未提交的變更；因此 store 可註冊為 singleton。不參與呼叫端交易，此點寫進 XML 文件。
+  - 寫入以單一交易完成，並經 `Database.CreateExecutionStrategy()`，相容啟用重試的 provider；重試時不得殘留前次追蹤狀態。
+  - JSON 欄位以字串保存；時間以 UTC `DateTime` 保存，SQLite 與 PostgreSQL 的排序與 `Max` 皆須可在伺服器端執行。
+  - 套件不附 migration、不呼叫 `EnsureCreated`（測試可以）。
+  - `DeleteKnowledgeBaseAsync` 用集合式刪除，不載入內容；`ListDocumentsAsync` 依 `DocumentId` 排序。
+
+### 實作任務
+1. 實體、`ModelBuilder.ApplyLectioDocumentStore(string? schema = null, string tablePrefix = "lectio_")`、`EfDocumentStore<TContext>`、DI 擴充。
+2. `InMemoryDocumentStore` 補上兩個新方法。
+3. 契約測試：同一組抽象測試類別套用 InMemory 與 SQLite 兩種實作，涵蓋 `IDocumentStore` 全部方法（含章節鍵的大小寫／數字比對、覆寫、分頁、知識庫隔離、參數驗證）。另測 schema／前綴生效，以及不影響呼叫端 ChangeTracker。
+
+## SP-16：入庫進度回報 ／ SP-17：有型別的錯誤 ／ SP-18：刪除整個知識庫 ／ SP-19：檢索與 Embedding 擴充
+
+這四項共用管線檔案，因此依檔案切成兩個施工包。
+
+### 施工包 A（解析側：SP-16 解析階段＋SP-17 解析錯誤）
+
+- **建議模型**：`flash`
+- **擁有檔案**：`src/Lectio.Parsers.*/**`、`src/Lectio.Extensions.DI/**`、`src/Lectio.Vision/**`、`tools/**`，及其對應測試專案
+- **規則**：
+  1. `LectioPipeline` 實作進度多載：`Parsing`、`Chunking` 兩階段，百分比 0～100 遞增；視覺辨識以 `Processed`／`Total` 回報完成數。progress 拋例外時記錄後忽略；並行的視覺工作回報時仍須保持遞增。
+  2. 錯誤對應：無對應解析器→`unsupported_format`；超過大小→`file_too_large`；需要密碼或密碼錯誤→`password_protected`；檔案毀損或內容與格式不符→`corrupted_file`；`LectioPipeline` 對其餘未分類的解析／切片例外→`parse_failed`。`Stage` 一律填入。
+  3. 以開源解析器開啟加密的 `.docx`／`.xlsx`／`.pptx` 時，內容是 OLE 複合檔，必須辨識為 `password_protected`，不可誤報 `corrupted_file`。
+  4. 只有保護（未加密）但仍可讀取的活頁簿／工作表**維持可正常解析**，不可變成錯誤；僅在無法讀取時才回 `password_protected`。
+  5. 視覺辨識失敗維持既有降級為警告的行為；唯有「視覺呼叫全部失敗，且文件沒有任何其他可用文字內容」時，`LectioPipeline` 才拋 `vision_unavailable`，`IsTransient` 依最後一個原因判定（逾時、網路、429、5xx 為 true）。`OpenAiCompatibleVisionExtractor` 本身的例外型別不變。
+  6. `tools/` 若攔截舊例外型別，同步調整，使用者可見行為不退化。
+- **測試**：每個錯誤碼至少一個；加密 PDF／Excel 等樣本由測試程式即時產生，不提交二進位檔；Aspose 與 OpenSource 兩軌都要驗密碼與毀損。
+
+### 施工包 B（RAG 側：SP-16 入庫＋SP-17 RAG 錯誤＋SP-18＋SP-19）
+
+- **建議模型**：`pro`
+- **擁有檔案**：`src/Lectio.Rag/**`（`Storage/InMemoryDocumentStore.cs` 除外）、`tests/Lectio.Rag.Tests/**`（`InMemoryStoresTests.cs` 除外）
+- **規則**：
+  1. **進度**：`Reading` 0～5、`Parsing` 5～30、`Chunking` 30～35、`Embedding` 35～85、`Indexing` 85～99、`Completed` 100。即使 `ILectioPipeline` 沒有實作進度多載，階段順序仍須完整。progress 拋例外時記錄後忽略；失敗或取消後不再回報。
+  2. **Embedding 分批**：未提供 progress 時維持單次呼叫（行為與現在完全相同）。提供 progress 時分批並以有限並行執行，以 `LectioIngestionOptions`（`ProgressBatchSize` 預設 32、`ProgressConcurrency` 預設 4）設定；結果順序與用量加總須正確，每批回報一次。
+  3. **錯誤**：`LectioException` 原樣往外拋。Embedding：逾時、網路、429、5xx→`embedding_unavailable`（transient），其餘含數量不符→`embedding_failed`。向量庫：逾時或網路→`vector_store_unavailable`（transient），其餘→`vector_store_failed`。文件庫→`document_store_failed`，`IsTransient` 參考例外鏈中的 `DbException.IsTransient`、逾時與網路例外。檢索的查詢向量化 `Stage` 為 `Embedding`，搜尋為 `Searching`。`OpenAiCompatibleEmbeddingGenerator`、`HttpReranker` 自身例外型別不變，由管線包裝。
+  4. **Reranker**：完全維持既有行為；`HttpReranker` 未開啟 fallback 時的例外也不改。
+  5. **空內容**：`IngestAsync` 切片結果為 0 時拋 `empty_content`（`Stage = Chunking`），且必須在刪除舊向量**之前**，避免以空檔覆寫毀掉既有內容。
+  6. **刪除知識庫**：每輪從頭取一頁文件，先刪該文件向量、成功後才刪文件紀錄；文件清空後，再以 `KnowledgeBaseId` 過濾清掃集合中的孤兒向量（前次入庫中斷留下的），最後呼叫文件庫 `DeleteKnowledgeBaseAsync` 收尾。清掃須有無進展保護，不可無限迴圈；向量庫不支援過濾式 `GetAsync`（`NotSupportedException`）時記錄警告並略過清掃。失敗時拋 `LectioException`（`Stage = Deleting`），重呼叫可完成。
+  7. **多值過濾**：內建欄位轉成 `Enumerable.Contains` 運算式下推，自訂 metadata 沿用既有的事後比對。空清單或整數欄位全部無法解析時，直接回傳空結果，**不可**把 `Expression.Constant(false)` 送進向量庫（既有 `Filters` 的同樣情況一併修正）。
+  8. **Embedding 附加屬性**：經 `EmbeddingGenerationOptions.AdditionalProperties` 傳遞；`OpenAiCompatibleEmbeddingGenerator` 併入請求本文最上層，支援巢狀物件與陣列；與保留欄位（`model`、`input`、`dimensions`、`encoding_format`）衝突時拋 `ArgumentException`。未提供時 options 傳 null，請求本文逐位元組相同。
+- **測試**：階段順序、遞增、各階段失敗即停、取消、progress 拋例外；各錯誤碼；重入刪除（先失敗一次再成功）與跨庫隔離；多值過濾；請求本文前後一致。
+
+## 收斂包（SP-14～19）
+
+- **建議模型**：`flash`；**前置**：上述施工包全數合併並通過 Gate
+- 補齊：Milvus 上的 `DeleteKnowledgeBaseAsync` 整合測試（環境變數開關）；EF（SQLite）＋InMemory 向量庫的全鏈路測試（進度、刪庫、錯誤碼）；README 使用範例與 0.2.0 遷移說明。
+- `dotnet build` 0 警告、`dotnet test` 全綠、`dotnet pack -c Release` 產出全部 `0.2.0` 套件。

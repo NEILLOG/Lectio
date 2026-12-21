@@ -76,26 +76,24 @@ public sealed class OpenXmlPowerPointParser : IDocumentParser
         }
         else
         {
-            using var memoryStream = new MemoryStream(rawBytes, writable: false);
-            PresentationDocument doc;
-            try
+            if (ParseFailures.IsCompoundFile(rawBytes))
             {
-                doc = PresentationDocument.Open(memoryStream, isEditable: false);
-            }
-            catch (Exception ex) when (!string.IsNullOrEmpty(request.Password) && ex is OpenXmlPackageException or InvalidDataException)
-            {
-                throw new NotSupportedException(
-                    "Password-protected .pptx files are not supported by OpenXmlPowerPointParser.",
-                    ex);
+                throw ParseFailures.PasswordProtected("PowerPoint", !string.IsNullOrEmpty(request.Password));
             }
 
-            using (doc)
+            try
             {
+                using var memoryStream = new MemoryStream(rawBytes, writable: false);
+                using PresentationDocument doc = PresentationDocument.Open(memoryStream, isEditable: false);
                 CollectPackageMetadata(doc, extractedMeta);
                 sections = ExtractSlides(doc, cancellationToken);
                 extractedMeta.Add(new KeyValuePair<string, string>(
                     "slideCount",
                     sections.Count.ToString(CultureInfo.InvariantCulture)));
+            }
+            catch (Exception ex) when (OpenXmlFailureClassifier.IsDamagedPackage(ex))
+            {
+                throw ParseFailures.Corrupted("PowerPoint", ex);
             }
         }
 

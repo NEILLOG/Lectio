@@ -12,6 +12,11 @@ namespace Lectio.Extensions.DI;
 /// </summary>
 public sealed class LectioPipeline : ILectioPipeline
 {
+    private const double ParseStartPercent = 0;
+    private const double ParseDoneBeforeVisionPercent = 40;
+    private const double ParseEndPercent = 90;
+    private const double ChunkEndPercent = 100;
+
     private readonly IReadOnlyList<IDocumentParser> _parsers;
     private readonly IDocumentChunker _chunker;
     private readonly IVisionExtractor? _visionExtractor;
@@ -21,7 +26,7 @@ public sealed class LectioPipeline : ILectioPipeline
     /// Initializes a new instance of <see cref="LectioPipeline"/>.
     /// </summary>
     /// <param name="parsers">Registered document parsers evaluated by normalized extension and descending priority.</param>
-    /// <param name="chunker">Structure-aware document chunker used by <see cref="ProcessAsync"/>.</param>
+    /// <param name="chunker">Structure-aware document chunker used while processing documents.</param>
     /// <param name="visionExtractor">Optional vision extractor invoked when vision enrichment is enabled.</param>
     /// <param name="logger">Optional logger instance.</param>
     public LectioPipeline(
@@ -40,23 +45,55 @@ public sealed class LectioPipeline : ILectioPipeline
     }
 
     /// <inheritdoc />
-    public async Task<PipelineResult> ProcessAsync(
+    public Task<PipelineResult> ProcessAsync(
         Stream content,
         ParseRequest request,
         PipelineOptions? options = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        ProcessAsync(content, request, options, progress: null, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<PipelineResult> ProcessAsync(
+        Stream content,
+        ParseRequest request,
+        PipelineOptions? options,
+        IProgress<PipelineProgress>? progress,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 
+        var reporter = new ProgressReporter(progress, _logger, cancellationToken);
+        reporter.Report(LectioStage.Parsing, ParseStartPercent);
+
         ParsedDocument enrichedDocument = await ParseAndEnrichAsync(
             content,
             request,
             options?.EnableVision,
+            reporter,
             cancellationToken).ConfigureAwait(false);
 
-        IReadOnlyList<DocumentChunk> chunks = _chunker.Chunk(enrichedDocument, options?.ChunkOptions);
+        reporter.Report(LectioStage.Parsing, ParseEndPercent);
+        reporter.Report(LectioStage.Chunking, ParseEndPercent);
+
+        IReadOnlyList<DocumentChunk> chunks;
+        try
+        {
+            chunks = _chunker.Chunk(enrichedDocument, options?.ChunkOptions);
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or LectioException or ArgumentException or NotSupportedException))
+        {
+            // Invalid ChunkOptions surface as ArgumentException and stay visible as a caller mistake.
+            throw new LectioException(
+                LectioErrorCodes.ParseFailed,
+                "Chunking the parsed document failed.",
+                isTransient: false,
+                stage: LectioStage.Chunking,
+                innerException: ex);
+        }
+
+        reporter.Report(LectioStage.Chunking, ChunkEndPercent, chunks.Count, chunks.Count);
 
         return new PipelineResult
         {
@@ -79,6 +116,7 @@ public sealed class LectioPipeline : ILectioPipeline
             content,
             request,
             enableVisionOverride: null,
+            reporter: null,
             cancellationToken);
     }
 
@@ -86,10 +124,49 @@ public sealed class LectioPipeline : ILectioPipeline
         Stream content,
         ParseRequest request,
         bool? enableVisionOverride,
+        ProgressReporter? reporter,
         CancellationToken cancellationToken)
     {
         IDocumentParser parser = SelectParser(request.FileName);
-        ParsedDocument parsed = await parser.ParseAsync(content, request, cancellationToken).ConfigureAwait(false);
+
+        // Caller mistakes are rejected here, so any ArgumentException raised later comes from inside a parser.
+        if (!content.CanRead)
+        {
+            throw new ArgumentException("Input stream must be readable.", nameof(content));
+        }
+
+        if (request.MaxFileSizeBytes is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(request),
+                request.MaxFileSizeBytes,
+                "MaxFileSizeBytes must be positive when specified.");
+        }
+
+        ParsedDocument parsed;
+        try
+        {
+            parsed = await parser.ParseAsync(content, request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (IOException ex) when (ex is not EndOfStreamException)
+        {
+            // Parsers only read the caller's stream through IO; document damage is reported as LectioException by the parser.
+            throw new LectioException(
+                LectioErrorCodes.ParseFailed,
+                "Reading the input stream failed.",
+                isTransient: true,
+                stage: LectioStage.Reading,
+                innerException: ex);
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or LectioException))
+        {
+            throw new LectioException(
+                LectioErrorCodes.ParseFailed,
+                "The document parser failed with an unexpected error.",
+                isTransient: false,
+                stage: LectioStage.Parsing,
+                innerException: ex);
+        }
 
         bool enableVision = enableVisionOverride ?? request.EnableVision;
         if (!enableVision)
@@ -118,7 +195,8 @@ public sealed class LectioPipeline : ILectioPipeline
             return parsed with { Warnings = warningsWithMissingExtractor };
         }
 
-        return await EnrichWithVisionAsync(parsed, _visionExtractor, cancellationToken).ConfigureAwait(false);
+        reporter?.Report(LectioStage.Parsing, ParseDoneBeforeVisionPercent);
+        return await EnrichWithVisionAsync(parsed, _visionExtractor, reporter, cancellationToken).ConfigureAwait(false);
     }
 
     private IDocumentParser SelectParser(string fileName)
@@ -126,8 +204,11 @@ public sealed class LectioPipeline : ILectioPipeline
         string normalizedExtension = NormalizeExtension(Path.GetExtension(fileName));
         if (string.IsNullOrEmpty(normalizedExtension))
         {
-            throw new NotSupportedException(
-                $"Cannot determine a supported file extension from file name '{fileName}'.");
+            throw new LectioException(
+                LectioErrorCodes.UnsupportedFormat,
+                "The file name has no extension, so no parser can be selected.",
+                isTransient: false,
+                stage: LectioStage.Parsing);
         }
 
         IDocumentParser? selected = null;
@@ -154,24 +235,19 @@ public sealed class LectioPipeline : ILectioPipeline
             return selected;
         }
 
-        string availableExtensions = string.Join(
-            ", ",
-            _parsers
-                .SelectMany(static p => p.SupportedExtensions)
-                .Select(NormalizeExtension)
-                .Where(static ext => !string.IsNullOrEmpty(ext))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(static ext => ext, StringComparer.OrdinalIgnoreCase));
-
-        throw new NotSupportedException(
-            availableExtensions.Length == 0
-                ? $"No document parsers are registered to handle '{normalizedExtension}' (file '{fileName}')."
-                : $"No registered parser supports extension '{normalizedExtension}' (file '{fileName}'). Supported extensions: {availableExtensions}.");
+        throw new LectioException(
+            LectioErrorCodes.UnsupportedFormat,
+            _parsers.Count == 0
+                ? $"No document parsers are registered to handle '{normalizedExtension}'."
+                : $"No registered parser supports extension '{normalizedExtension}'.",
+            isTransient: false,
+            stage: LectioStage.Parsing);
     }
 
     private async Task<ParsedDocument> EnrichWithVisionAsync(
         ParsedDocument document,
         IVisionExtractor visionExtractor,
+        ProgressReporter? reporter,
         CancellationToken cancellationToken)
     {
         if (document.Sections.Count == 0)
@@ -179,10 +255,33 @@ public sealed class LectioPipeline : ILectioPipeline
             return document;
         }
 
+        int totalVisionTasks = 0;
+        foreach (DocumentSection section in document.Sections)
+        {
+            if (NeedsSectionVision(section))
+            {
+                totalVisionTasks++;
+            }
+
+            foreach (DocumentBlock block in section.Blocks)
+            {
+                if (block is ImageBlock image && NeedsImageVision(image))
+                {
+                    totalVisionTasks++;
+                }
+            }
+        }
+
+        var tracker = new VisionTracker(totalVisionTasks, reporter);
+        if (totalVisionTasks == 0)
+        {
+            return document;
+        }
+
         var sectionTasks = new Task<(DocumentSection Section, List<string> Warnings)>[document.Sections.Count];
         for (int i = 0; i < document.Sections.Count; i++)
         {
-            sectionTasks[i] = EnrichSectionAsync(document, document.Sections[i], visionExtractor, cancellationToken);
+            sectionTasks[i] = EnrichSectionAsync(document, document.Sections[i], visionExtractor, tracker, cancellationToken);
         }
 
         (DocumentSection Section, List<string> Warnings)[] sectionResults =
@@ -200,41 +299,99 @@ public sealed class LectioPipeline : ILectioPipeline
             }
         }
 
-        return document with
+        ParsedDocument enriched = document with
         {
             Sections = updatedSections,
             Warnings = mergedWarnings,
         };
+
+        if (tracker.FailureCount == totalVisionTasks && !HasUsableContent(enriched))
+        {
+            Exception? last = tracker.LastFailure;
+            throw new LectioException(
+                LectioErrorCodes.VisionUnavailable,
+                "Every vision request failed and the document has no other usable content.",
+                isTransient: last is not null && IsTransientVisionFailure(last),
+                stage: LectioStage.Parsing,
+                innerException: last);
+        }
+
+        return enriched;
+    }
+
+    private static bool NeedsSectionVision(DocumentSection section) =>
+        section.NeedsVisionFallback &&
+        section.PageImageProvider is not null &&
+        string.IsNullOrWhiteSpace(section.VisionDescription);
+
+    private static bool NeedsImageVision(ImageBlock imageBlock) =>
+        imageBlock.RequiresVisionAnalysis &&
+        imageBlock.ImageBytesProvider is not null &&
+        string.IsNullOrWhiteSpace(imageBlock.VisionDescription);
+
+    private static bool IsTransientVisionFailure(Exception ex) => ex switch
+    {
+        TimeoutException => true,
+        HttpRequestException http => http.StatusCode is null ||
+            http.StatusCode == System.Net.HttpStatusCode.TooManyRequests ||
+            (int)http.StatusCode >= 500,
+        _ => false,
+    };
+
+    private static bool HasUsableContent(ParsedDocument document)
+    {
+        foreach (DocumentSection section in document.Sections)
+        {
+            if (!string.IsNullOrWhiteSpace(section.VisionDescription) ||
+                !string.IsNullOrWhiteSpace(section.SpeakerNotes))
+            {
+                return true;
+            }
+
+            foreach (DocumentBlock block in section.Blocks)
+            {
+                bool hasText = block switch
+                {
+                    HeadingBlock heading => !string.IsNullOrWhiteSpace(heading.Text),
+                    ParagraphBlock paragraph => !string.IsNullOrWhiteSpace(paragraph.Text),
+                    CodeBlock code => !string.IsNullOrWhiteSpace(code.Code),
+                    TableBlock table => table.Headers.Any(static h => !string.IsNullOrWhiteSpace(h)) ||
+                        table.Rows.Any(static row => row.Any(static cell => !string.IsNullOrWhiteSpace(cell))),
+                    ImageBlock image => !string.IsNullOrWhiteSpace(image.VisionDescription),
+                    _ => false,
+                };
+
+                if (hasText)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private async Task<(DocumentSection Section, List<string> Warnings)> EnrichSectionAsync(
         ParsedDocument document,
         DocumentSection section,
         IVisionExtractor visionExtractor,
+        VisionTracker tracker,
         CancellationToken cancellationToken)
     {
         var sectionWarnings = new List<string>();
         DocumentSection currentSection = section;
 
-        bool shouldEnrichSection =
-            section.NeedsVisionFallback &&
-            section.PageImageProvider is not null &&
-            string.IsNullOrWhiteSpace(section.VisionDescription);
-
-        Task<(string? Description, List<string> Warnings)>? sectionVisionTask = shouldEnrichSection
-            ? ExtractSectionVisionAsync(document, section, visionExtractor, cancellationToken)
+        Task<(string? Description, List<string> Warnings)>? sectionVisionTask = NeedsSectionVision(section)
+            ? ExtractSectionVisionAsync(document, section, visionExtractor, tracker, cancellationToken)
             : null;
 
         var blockTasks = new List<(int BlockIndex, Task<(ImageBlock Block, List<string> Warnings)> Task)>();
         for (int b = 0; b < section.Blocks.Count; b++)
         {
-            if (section.Blocks[b] is ImageBlock imageBlock &&
-                imageBlock.RequiresVisionAnalysis &&
-                imageBlock.ImageBytesProvider is not null &&
-                string.IsNullOrWhiteSpace(imageBlock.VisionDescription))
+            if (section.Blocks[b] is ImageBlock imageBlock && NeedsImageVision(imageBlock))
             {
                 int capturedIndex = b;
-                blockTasks.Add((capturedIndex, ExtractImageVisionAsync(document, section, imageBlock, visionExtractor, cancellationToken)));
+                blockTasks.Add((capturedIndex, ExtractImageVisionAsync(document, section, imageBlock, visionExtractor, tracker, cancellationToken)));
             }
         }
 
@@ -270,6 +427,24 @@ public sealed class LectioPipeline : ILectioPipeline
         ParsedDocument document,
         DocumentSection section,
         IVisionExtractor visionExtractor,
+        VisionTracker tracker,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ExtractSectionVisionCoreAsync(document, section, visionExtractor, tracker, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            tracker.RecordCompleted();
+        }
+    }
+
+    private async Task<(string? Description, List<string> Warnings)> ExtractSectionVisionCoreAsync(
+        ParsedDocument document,
+        DocumentSection section,
+        IVisionExtractor visionExtractor,
+        VisionTracker tracker,
         CancellationToken cancellationToken)
     {
         var warnings = new List<string>();
@@ -318,6 +493,7 @@ public sealed class LectioPipeline : ILectioPipeline
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Vision extraction failed for {Location} in '{FileName}'.", label, document.FileName);
+            tracker.RecordFailure(ex);
             warnings.Add($"Vision extraction failed for {label}: {ex.Message}");
             return (null, warnings);
         }
@@ -328,6 +504,25 @@ public sealed class LectioPipeline : ILectioPipeline
         DocumentSection section,
         ImageBlock imageBlock,
         IVisionExtractor visionExtractor,
+        VisionTracker tracker,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ExtractImageVisionCoreAsync(document, section, imageBlock, visionExtractor, tracker, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            tracker.RecordCompleted();
+        }
+    }
+
+    private async Task<(ImageBlock Block, List<string> Warnings)> ExtractImageVisionCoreAsync(
+        ParsedDocument document,
+        DocumentSection section,
+        ImageBlock imageBlock,
+        IVisionExtractor visionExtractor,
+        VisionTracker tracker,
         CancellationToken cancellationToken)
     {
         var warnings = new List<string>();
@@ -375,6 +570,7 @@ public sealed class LectioPipeline : ILectioPipeline
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Vision extraction failed for {Location} in '{FileName}'.", label, document.FileName);
+            tracker.RecordFailure(ex);
             warnings.Add($"Vision extraction failed for {label}: {ex.Message}");
             return (imageBlock, warnings);
         }
@@ -499,5 +695,95 @@ public sealed class LectioPipeline : ILectioPipeline
         }
 
         return parts.Count == 0 ? null : string.Join("\n", parts);
+    }
+
+    private sealed class ProgressReporter(IProgress<PipelineProgress>? progress, ILogger logger, CancellationToken cancellationToken)
+    {
+        private readonly object _gate = new();
+        private double _lastPercent;
+
+        public void Report(LectioStage stage, double percent, int? processed = null, int? total = null)
+        {
+            if (progress is null)
+            {
+                return;
+            }
+
+            // Reporting inside the lock keeps notifications ordered when concurrent vision tasks complete together.
+            lock (_gate)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                _lastPercent = Math.Max(_lastPercent, Math.Min(100, percent));
+                try
+                {
+                    progress.Report(new PipelineProgress
+                    {
+                        Stage = stage,
+                        Percent = _lastPercent,
+                        Processed = processed,
+                        Total = total,
+                    });
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Progress receiver threw while reporting {Stage}; the exception was ignored.", stage);
+                }
+            }
+        }
+    }
+
+    private sealed class VisionTracker(int total, ProgressReporter? reporter)
+    {
+        private readonly object _gate = new();
+        private int _completed;
+        private int _failures;
+        private Exception? _lastFailure;
+
+        public int FailureCount
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _failures;
+                }
+            }
+        }
+
+        public Exception? LastFailure
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _lastFailure;
+                }
+            }
+        }
+
+        public void RecordFailure(Exception ex)
+        {
+            lock (_gate)
+            {
+                _failures++;
+                _lastFailure = ex;
+            }
+        }
+
+        public void RecordCompleted()
+        {
+            // Counting and reporting under one lock keeps Processed strictly increasing for the receiver.
+            lock (_gate)
+            {
+                _completed++;
+                double percent = ParseDoneBeforeVisionPercent +
+                    ((ParseEndPercent - ParseDoneBeforeVisionPercent) * _completed / total);
+                reporter?.Report(LectioStage.Parsing, percent, _completed, total);
+            }
+        }
     }
 }

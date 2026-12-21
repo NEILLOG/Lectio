@@ -90,14 +90,16 @@ public sealed class OpenSourcePdfParserTests
     }
 
     [Fact]
-    public async Task ParseAsync_ExceedingMaxFileSize_ThrowsInvalidOperationException()
+    public async Task ParseAsync_ExceedingMaxFileSize_ThrowsFileTooLarge()
     {
         byte[] pdfBytes = CreateTwoPagePdf();
         using var stream = new MemoryStream(pdfBytes);
         var parser = new OpenSourcePdfParser();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        LectioException ex = await Assert.ThrowsAsync<LectioException>(() =>
             parser.ParseAsync(stream, new ParseRequest("report.pdf") { MaxFileSizeBytes = 10 }));
+
+        Assert.Equal(LectioErrorCodes.FileTooLarge, ex.Code);
     }
 
     private static byte[] CreateTwoPagePdf()

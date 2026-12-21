@@ -117,8 +117,10 @@ public sealed class AsposeExcelParserTests
         Assert.Contains(["EBITDA", "999"], table.Rows);
 
         ms.Position = 0;
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        LectioException wrongPassword = await Assert.ThrowsAsync<LectioException>(() =>
             parser.ParseAsync(ms, new ParseRequest("locked.xlsx") { Password = "wrong" }));
+        Assert.Equal(LectioErrorCodes.PasswordProtected, wrongPassword.Code);
+        Assert.IsAssignableFrom<Exception>(wrongPassword.InnerException);
     }
 
     private static byte[] CreateComplexWorkbook(SaveFormat saveFormat)

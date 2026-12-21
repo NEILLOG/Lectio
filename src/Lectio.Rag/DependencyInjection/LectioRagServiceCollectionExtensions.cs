@@ -31,6 +31,7 @@ public static class LectioRagServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddOptions<LectioVectorStoreOptions>();
+        services.AddOptions<LectioIngestionOptions>();
         if (configureVectorStore is not null)
         {
             services.Configure(configureVectorStore);
@@ -50,6 +51,23 @@ public static class LectioRagServiceCollectionExtensions
     public static ILectioRagBuilder ConfigureVectorStore(
         this ILectioRagBuilder builder,
         Action<LectioVectorStoreOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        builder.Services.Configure(configure);
+        return builder;
+    }
+
+    /// <summary>
+    /// Configures <see cref="LectioIngestionOptions"/> for the ingestion pipeline.
+    /// </summary>
+    /// <param name="builder">The Lectio RAG builder.</param>
+    /// <param name="configure">Callback configuring <see cref="LectioIngestionOptions"/>.</param>
+    /// <returns>The same <see cref="ILectioRagBuilder"/> for method chaining.</returns>
+    public static ILectioRagBuilder ConfigureIngestion(
+        this ILectioRagBuilder builder,
+        Action<LectioIngestionOptions> configure)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configure);

@@ -72,4 +72,33 @@ public interface IDocumentStore
     Task<IReadOnlyList<string>> GetChunkIdsByDocumentAsync(
         string documentId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lists document records of a knowledge base in a stable order, one page at a time.
+    /// </summary>
+    /// <remarks>The default implementation throws <see cref="NotSupportedException"/>.</remarks>
+    /// <param name="knowledgeBaseId">Identifier of the knowledge base.</param>
+    /// <param name="skip">Number of documents to skip; must not be negative.</param>
+    /// <param name="take">Maximum number of documents to return; must be positive.</param>
+    /// <param name="cancellationToken">Token to cancel the asynchronous query operation.</param>
+    /// <returns>The requested page, or an empty list when the knowledge base is unknown or the page is past the end.</returns>
+    Task<IReadOnlyList<StoredDocumentRecord>> ListDocumentsAsync(
+        string knowledgeBaseId,
+        int skip = 0,
+        int take = 100,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException($"{GetType().Name} does not support listing documents.");
+
+    /// <summary>
+    /// Deletes all documents, sections, and tracked chunk identifiers of a knowledge base from this store only.
+    /// Vectors are not touched; use <see cref="IIngestionPipeline.DeleteKnowledgeBaseAsync"/> to delete both.
+    /// </summary>
+    /// <remarks>The default implementation throws <see cref="NotSupportedException"/>.</remarks>
+    /// <param name="knowledgeBaseId">Identifier of the knowledge base.</param>
+    /// <param name="cancellationToken">Token to cancel the asynchronous delete operation.</param>
+    /// <returns>The number of documents removed.</returns>
+    Task<int> DeleteKnowledgeBaseAsync(
+        string knowledgeBaseId,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException($"{GetType().Name} does not support deleting a knowledge base.");
 }

@@ -223,4 +223,70 @@ public sealed class OpenAiCompatibleEmbeddingGeneratorTests
         Assert.Empty(result);
         Assert.Equal(0, handler.CallCount);
     }
+
+    [Fact]
+    public async Task GenerateAsync_WithoutAdditionalProperties_KeepsRequestBodyUnchanged()
+    {
+        const string text = "caf\u00e9 <\u4e2d>";
+        string expected = JsonSerializer.Serialize(new { model = "m", input = new[] { text }, dimensions = 2 });
+        string expectedWithoutDimensions = JsonSerializer.Serialize(new { model = "m", input = new[] { text } });
+
+        Assert.Equal(expected, await CaptureBodyAsync(text, dimensions: 2, options: null));
+        Assert.Equal(expected, await CaptureBodyAsync(text, dimensions: 2, new EmbeddingGenerationOptions { AdditionalProperties = [] }));
+        Assert.Equal(expectedWithoutDimensions, await CaptureBodyAsync(text, dimensions: null, options: null));
+    }
+
+    [Fact]
+    public async Task GenerateAsync_MergesAdditionalPropertiesIntoTopLevel()
+    {
+        string body = await CaptureBodyAsync("a", dimensions: null, new EmbeddingGenerationOptions
+        {
+            AdditionalProperties = new AdditionalPropertiesDictionary
+            {
+                ["user"] = "u1",
+                ["metadata"] = new Dictionary<string, object?>
+                {
+                    ["tags"] = new[] { "x", "y" },
+                    ["nested"] = new Dictionary<string, object?> { ["n"] = 1, ["none"] = null },
+                },
+            },
+        });
+
+        using JsonDocument doc = JsonDocument.Parse(body);
+        Assert.Equal("m", doc.RootElement.GetProperty("model").GetString());
+        Assert.Equal("u1", doc.RootElement.GetProperty("user").GetString());
+        Assert.Equal(
+            """{"tags":["x","y"],"nested":{"n":1,"none":null}}""",
+            doc.RootElement.GetProperty("metadata").GetRawText());
+    }
+
+    [Theory]
+    [InlineData("model")]
+    [InlineData("Input")]
+    [InlineData("dimensions")]
+    [InlineData("encoding_format")]
+    public async Task GenerateAsync_ReservedAdditionalProperty_Throws(string name)
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => CaptureBodyAsync("a", dimensions: null, new EmbeddingGenerationOptions
+        {
+            AdditionalProperties = new AdditionalPropertiesDictionary { [name] = "x" },
+        }));
+    }
+
+    private static async Task<string> CaptureBodyAsync(string input, int? dimensions, EmbeddingGenerationOptions? options)
+    {
+        using MockHttpMessageHandler handler = new((_, _, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"data":[{"index":0,"embedding":[1,0]}]}""", Encoding.UTF8, "application/json"),
+        }));
+        using HttpClient httpClient = new(handler);
+        using OpenAiCompatibleEmbeddingGenerator generator = new(httpClient, new OpenAiEmbeddingOptions
+        {
+            Model = "m",
+            Dimensions = dimensions,
+        });
+
+        await generator.GenerateAsync([input], options);
+        return Assert.Single(handler.Requests).Body;
+    }
 }

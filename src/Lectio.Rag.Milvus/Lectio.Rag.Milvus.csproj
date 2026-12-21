@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>Lectio.Rag.Milvus</PackageId>
+    <Version>0.2.0</Version>
+    <Description>Milvus 2.4+ vector store for Lectio RAG pipelines, built on Milvus.Client and Microsoft.Extensions.VectorData abstractions.</Description>
+    <PackageTags>rag;milvus;vector-store;vector-data;lectio</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <IsPackable>true</IsPackable>
+    <!-- Re-enable CS1591 from Directory.Build.props to strictly enforce XML documentation on all public APIs -->
+    <NoWarn>$([System.String]::Copy('$(NoWarn)').Replace('CS1591', '').Trim(';'))</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Lectio.Rag.Milvus.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lectio.Rag.Abstractions\Lectio.Rag.Abstractions.csproj" />
+    <ProjectReference Include="..\Lectio.Rag\Lectio.Rag.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Milvus.Client" />
+  </ItemGroup>
+
+</Project>

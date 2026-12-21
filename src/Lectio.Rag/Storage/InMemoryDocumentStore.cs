@@ -153,6 +153,50 @@ public sealed class InMemoryDocumentStore : IDocumentStore
         return Task.FromResult(result);
     }
 
+    /// <inheritdoc />
+    public Task<IReadOnlyList<StoredDocumentRecord>> ListDocumentsAsync(
+        string knowledgeBaseId,
+        int skip = 0,
+        int take = 100,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(knowledgeBaseId);
+        ArgumentOutOfRangeException.ThrowIfNegative(skip);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(take);
+
+        List<StoredDocumentRecord> page = _documents.Values
+            .Select(static e => e.Document)
+            .Where(d => string.Equals(d.KnowledgeBaseId, knowledgeBaseId, StringComparison.Ordinal))
+            .OrderBy(static d => d.DocumentId, StringComparer.Ordinal)
+            .Skip(skip)
+            .Take(take)
+            .ToList();
+
+        return Task.FromResult<IReadOnlyList<StoredDocumentRecord>>(page);
+    }
+
+    /// <inheritdoc />
+    public Task<int> DeleteKnowledgeBaseAsync(
+        string knowledgeBaseId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(knowledgeBaseId);
+
+        int removed = 0;
+        foreach (KeyValuePair<string, StoredEntry> pair in _documents)
+        {
+            if (string.Equals(pair.Value.Document.KnowledgeBaseId, knowledgeBaseId, StringComparison.Ordinal) &&
+                _documents.TryRemove(pair.Key, out _))
+            {
+                removed++;
+            }
+        }
+
+        return Task.FromResult(removed);
+    }
+
     private static IReadOnlyDictionary<string, string> CopyDictionary(IReadOnlyDictionary<string, string>? source)
     {
         if (source is null || source.Count == 0)

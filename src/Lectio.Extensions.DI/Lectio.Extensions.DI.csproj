@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>Lectio.Extensions.DI</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Description>Fluent dependency injection registration, end-to-end LectioPipeline orchestration, and Markdown document rendering for the Lectio RAG parsing library.</Description>
     <PackageTags>rag;document-parsing;dependency-injection;pipeline;markdown;lectio</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

@@ -107,20 +107,28 @@ public sealed class OpenSourceExcelParser : IDocumentParser
         List<KeyValuePair<string, string>> metadata,
         CancellationToken cancellationToken)
     {
-        using var ms = new MemoryStream(rawBytes, writable: false);
-        XLWorkbook workbook;
-        try
+        if (ParseFailures.IsCompoundFile(rawBytes))
         {
-            workbook = new XLWorkbook(ms, new LoadOptions { RecalculateAllFormulas = false });
-        }
-        catch (Exception ex) when (!string.IsNullOrEmpty(password))
-        {
-            throw new NotSupportedException(
-                "Password-protected .xlsx files are not supported by ClosedXML.",
-                ex);
+            throw ParseFailures.PasswordProtected("Excel", !string.IsNullOrEmpty(password));
         }
 
-        using (workbook)
+        try
+        {
+            using var ms = new MemoryStream(rawBytes, writable: false);
+            return ParseXlsxWorkbookCore(ms, metadata, cancellationToken);
+        }
+        catch (Exception ex) when (OpenXmlFailureClassifier.IsDamagedPackage(ex))
+        {
+            throw ParseFailures.Corrupted("Excel", ex);
+        }
+    }
+
+    private static IReadOnlyList<DocumentSection> ParseXlsxWorkbookCore(
+        MemoryStream ms,
+        List<KeyValuePair<string, string>> metadata,
+        CancellationToken cancellationToken)
+    {
+        using (var workbook = new XLWorkbook(ms, new LoadOptions { RecalculateAllFormulas = false }))
         {
             if (!string.IsNullOrWhiteSpace(workbook.Properties.Title))
             {
@@ -287,6 +295,15 @@ public sealed class OpenSourceExcelParser : IDocumentParser
         {
             Biff8EncryptionKey.CurrentUserPassword = string.IsNullOrEmpty(password) ? null : password;
             workbook = new HSSFWorkbook(ms);
+        }
+        catch (NPOI.EncryptedDocumentException ex)
+        {
+            throw ParseFailures.PasswordProtected("Excel", !string.IsNullOrEmpty(password), ex);
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or LectioException))
+        {
+            // The input is an in-memory copy, so any load failure means the bytes are not a readable BIFF workbook.
+            throw ParseFailures.Corrupted("Excel", ex);
         }
         finally
         {

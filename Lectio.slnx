@@ -8,6 +8,8 @@
     <Project Path="src/Lectio.Parsers.OpenSource/Lectio.Parsers.OpenSource.csproj" />
     <Project Path="src/Lectio.Parsers.Text/Lectio.Parsers.Text.csproj" />
     <Project Path="src/Lectio.Rag.Abstractions/Lectio.Rag.Abstractions.csproj" />
+    <Project Path="src/Lectio.Rag.EntityFrameworkCore/Lectio.Rag.EntityFrameworkCore.csproj" />
+    <Project Path="src/Lectio.Rag.Milvus/Lectio.Rag.Milvus.csproj" />
     <Project Path="src/Lectio.Rag/Lectio.Rag.csproj" />
     <Project Path="src/Lectio.Vision/Lectio.Vision.csproj" />
   </Folder>
@@ -20,6 +22,8 @@
     <Project Path="tests/Lectio.Parsers.Aspose.Tests/Lectio.Parsers.Aspose.Tests.csproj" />
     <Project Path="tests/Lectio.Parsers.OpenSource.Tests/Lectio.Parsers.OpenSource.Tests.csproj" />
     <Project Path="tests/Lectio.Parsers.Text.Tests/Lectio.Parsers.Text.Tests.csproj" />
+    <Project Path="tests/Lectio.Rag.EntityFrameworkCore.Tests/Lectio.Rag.EntityFrameworkCore.Tests.csproj" />
+    <Project Path="tests/Lectio.Rag.Milvus.Tests/Lectio.Rag.Milvus.Tests.csproj" />
     <Project Path="tests/Lectio.Rag.Tests/Lectio.Rag.Tests.csproj" />
     <Project Path="tests/Lectio.Vision.Tests/Lectio.Vision.Tests.csproj" />
   </Folder>

@@ -1,3 +1,5 @@
+using Lectio.Abstractions;
+
 namespace Lectio.Parsers.OpenSource.Internal;
 
 internal static class StreamReadHelper
@@ -56,6 +58,10 @@ internal static class StreamReadHelper
         return bufferStream.ToArray();
     }
 
-    private static InvalidOperationException CreateFileTooLargeException(string fileName, long maxFileSizeBytes) =>
-        new($"Input file '{fileName}' exceeds the maximum allowed size of {maxFileSizeBytes} bytes.");
+    private static LectioException CreateFileTooLargeException(string fileName, long maxFileSizeBytes) =>
+        new(
+            LectioErrorCodes.FileTooLarge,
+            $"Input exceeds the maximum allowed size of {maxFileSizeBytes} bytes.",
+            isTransient: false,
+            stage: LectioStage.Reading);
 }

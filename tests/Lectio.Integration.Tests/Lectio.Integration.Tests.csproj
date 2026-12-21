@@ -15,6 +15,7 @@
     <ProjectReference Include="..\..\src\Lectio.Parsers.Text\Lectio.Parsers.Text.csproj" />
     <ProjectReference Include="..\..\src\Lectio.Rag.Abstractions\Lectio.Rag.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\Lectio.Rag\Lectio.Rag.csproj" />
+    <ProjectReference Include="..\..\src\Lectio.Rag.EntityFrameworkCore\Lectio.Rag.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\src\Lectio.Vision\Lectio.Vision.csproj" />
   </ItemGroup>
 
@@ -22,6 +23,7 @@
     <PackageReference Include="ClosedXML" />
     <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="PdfPig" />

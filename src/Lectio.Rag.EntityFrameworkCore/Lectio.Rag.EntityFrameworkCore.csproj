@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>Lectio.Rag.EntityFrameworkCore</PackageId>
+    <Version>0.2.0</Version>
+    <Description>Provider-agnostic EF Core document store for Lectio RAG pipelines, hosted in the application's own DbContext and migrations.</Description>
+    <PackageTags>rag;efcore;document-store;lectio</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <IsPackable>true</IsPackable>
+    <!-- Re-enable CS1591 from Directory.Build.props to strictly enforce XML documentation on all public APIs -->
+    <NoWarn>$([System.String]::Copy('$(NoWarn)').Replace('CS1591', '').Trim(';'))</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Lectio.Rag.EntityFrameworkCore.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lectio.Rag.Abstractions\Lectio.Rag.Abstractions.csproj" />
+    <ProjectReference Include="..\Lectio.Rag\Lectio.Rag.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+  </ItemGroup>
+
+</Project>

@@ -356,15 +356,11 @@ public sealed class AsposeExcelParser : IDocumentParser
         }
         catch (CellsException ex) when (ex.Code is ExceptionType.IncorrectPassword or ExceptionType.Permission)
         {
-            throw new InvalidOperationException(
-                $"Failed to open password-protected workbook '{fileName}': invalid or missing password.",
-                ex);
+            throw ParseFailures.PasswordProtected("Excel", !string.IsNullOrEmpty(password), ex);
         }
-        catch (CellsException ex)
+        catch (Exception ex) when (ParseFailures.IsLoadFailure(ex))
         {
-            throw new InvalidOperationException(
-                $"Failed to parse spreadsheet '{fileName}': {ex.Message}",
-                ex);
+            throw ParseFailures.Corrupted("Excel", ex);
         }
     }
 

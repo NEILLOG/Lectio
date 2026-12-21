@@ -3,6 +3,8 @@ using Lectio.Abstractions;
 using Lectio.Parsers.OpenSource.Internal;
 using PDFtoImage;
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Exceptions;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
@@ -80,9 +82,33 @@ public sealed class OpenSourcePdfParser : IDocumentParser
                 parsingOptions.Password = request.Password;
             }
 
-            using PdfDocument pdf = PdfDocument.Open(pdfBytes, parsingOptions);
-            CollectPdfMetadata(pdf, extractedMeta);
-            sections = ExtractPages(pdf, pdfBytes, request.Password, cancellationToken);
+            PdfDocument pdf;
+            try
+            {
+                pdf = PdfDocument.Open(pdfBytes, parsingOptions);
+            }
+            catch (PdfDocumentEncryptedException ex)
+            {
+                throw ParseFailures.PasswordProtected("PDF", !string.IsNullOrEmpty(request.Password), ex);
+            }
+            catch (Exception ex) when (ex is not (OperationCanceledException or LectioException))
+            {
+                // The input is an in-memory copy, so any open failure means the bytes are not a readable PDF.
+                throw ParseFailures.Corrupted("PDF", ex);
+            }
+
+            using (pdf)
+            {
+                try
+                {
+                    CollectPdfMetadata(pdf, extractedMeta);
+                    sections = ExtractPages(pdf, pdfBytes, request.Password, cancellationToken);
+                }
+                catch (PdfDocumentFormatException ex)
+                {
+                    throw ParseFailures.Corrupted("PDF", ex);
+                }
+            }
         }
 
         IReadOnlyDictionary<string, string> metadata = MetadataHelper.BuildMetadata(request.Metadata, extractedMeta);

@@ -1,7 +1,6 @@
 using System.Diagnostics;
-using System.Globalization;
-using System.Linq.Expressions;
 
+using Lectio.Abstractions;
 using Lectio.Rag.Abstractions;
 
 using Microsoft.Extensions.AI;
@@ -93,82 +92,34 @@ public sealed class LectioRetrievalPipeline : IRetrievalPipeline
 
         Stopwatch stopwatch = Stopwatch.StartNew();
 
-        Embedding<float> queryEmbedding = await _embeddingGenerator
-            .GenerateAsync(request.Query, options: null, cancellationToken)
-            .ConfigureAwait(false);
-
-        ReadOnlyMemory<float> queryVector = queryEmbedding.Vector;
-        string collectionName = string.IsNullOrWhiteSpace(request.CollectionName)
-            ? _vectorStoreOptions.CollectionName
-            : request.CollectionName.Trim();
-
-        int dimensions = ResolveDimensions(queryVector);
-        VectorStoreCollectionDefinition definition = LectioVectorRecord.CreateCollectionDefinition(
-            dimensions,
-            _vectorStoreOptions.DistanceFunction,
-            _vectorStoreOptions.IndexKind);
-
-        VectorStoreCollection<string, LectioVectorRecord> collection =
-            _vectorStore.GetCollection<string, LectioVectorRecord>(collectionName, definition);
-
-        if (!await collection.CollectionExistsAsync(cancellationToken).ConfigureAwait(false))
+        RetrievalFilter filter = RetrievalFilter.Create(request);
+        if (filter.MatchesNothing)
         {
-            stopwatch.Stop();
-            return new RetrievalResult
-            {
-                Query = request.Query,
-                Hits = [],
-                TotalCandidates = 0,
-                Reranked = false,
-                Duration = stopwatch.Elapsed,
-            };
+            return CreateEmptyResult(request, stopwatch);
         }
+
+        Embedding<float> queryEmbedding = await RagOperation.RunAsync(
+            RagDependency.Embedding,
+            LectioStage.Embedding,
+            () => _embeddingGenerator.GenerateAsync(
+                request.Query,
+                EmbeddingRequestOptions.Create(request.EmbeddingProperties),
+                cancellationToken),
+            cancellationToken).ConfigureAwait(false);
 
         bool shouldRerank = request.EnableRerank && _reranker is not null;
         int effectiveRecallTopK = request.RecallTopK ?? (shouldRerank ? Math.Max(request.TopK * 3, 20) : request.TopK);
 
-        (Expression<Func<LectioVectorRecord, bool>>? vectorFilter, List<KeyValuePair<string, string>> customMetadataFilters) =
-            BuildFilters(request.KnowledgeBaseId, request.Filters);
-
-        int fetchTopK = customMetadataFilters.Count > 0
-            ? Math.Max(effectiveRecallTopK * 4, 50)
-            : effectiveRecallTopK;
-
-        VectorSearchOptions<LectioVectorRecord> searchOptions = new()
-        {
-            Filter = vectorFilter,
-            IncludeVectors = false,
-        };
-
-        List<VectorSearchResult<LectioVectorRecord>> recalled = [];
-        await foreach (VectorSearchResult<LectioVectorRecord> result in collection
-                           .SearchAsync(queryVector, fetchTopK, searchOptions, cancellationToken)
-                           .ConfigureAwait(false))
-        {
-            if (customMetadataFilters.Count > 0 && !MatchesCustomMetadata(result.Record, customMetadataFilters))
-            {
-                continue;
-            }
-
-            recalled.Add(result);
-            if (recalled.Count >= effectiveRecallTopK)
-            {
-                break;
-            }
-        }
+        List<VectorSearchResult<LectioVectorRecord>> recalled = await RagOperation.RunAsync(
+            RagDependency.VectorStore,
+            LectioStage.Searching,
+            () => RecallAsync(request, queryEmbedding.Vector, filter, effectiveRecallTopK, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
 
         int totalCandidates = recalled.Count;
         if (totalCandidates == 0)
         {
-            stopwatch.Stop();
-            return new RetrievalResult
-            {
-                Query = request.Query,
-                Hits = [],
-                TotalCandidates = 0,
-                Reranked = false,
-                Duration = stopwatch.Elapsed,
-            };
+            return CreateEmptyResult(request, stopwatch);
         }
 
         IReadOnlyList<RetrievalHit> hits;
@@ -200,6 +151,70 @@ public sealed class LectioRetrievalPipeline : IRetrievalPipeline
             Reranked = reranked,
             Duration = stopwatch.Elapsed,
         };
+    }
+
+    private static RetrievalResult CreateEmptyResult(RetrievalRequest request, Stopwatch stopwatch)
+    {
+        stopwatch.Stop();
+        return new RetrievalResult
+        {
+            Query = request.Query,
+            Hits = [],
+            TotalCandidates = 0,
+            Reranked = false,
+            Duration = stopwatch.Elapsed,
+        };
+    }
+
+    private async Task<List<VectorSearchResult<LectioVectorRecord>>> RecallAsync(
+        RetrievalRequest request,
+        ReadOnlyMemory<float> queryVector,
+        RetrievalFilter filter,
+        int recallTopK,
+        CancellationToken cancellationToken)
+    {
+        string collectionName = string.IsNullOrWhiteSpace(request.CollectionName)
+            ? _vectorStoreOptions.CollectionName
+            : request.CollectionName.Trim();
+
+        VectorStoreCollectionDefinition definition = LectioVectorRecord.CreateCollectionDefinition(
+            ResolveDimensions(queryVector),
+            _vectorStoreOptions.DistanceFunction,
+            _vectorStoreOptions.IndexKind);
+
+        VectorStoreCollection<string, LectioVectorRecord> collection =
+            _vectorStore.GetCollection<string, LectioVectorRecord>(collectionName, definition);
+
+        List<VectorSearchResult<LectioVectorRecord>> recalled = [];
+        if (!await collection.CollectionExistsAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return recalled;
+        }
+
+        int fetchTopK = filter.HasMetadataConditions ? Math.Max(recallTopK * 4, 50) : recallTopK;
+        VectorSearchOptions<LectioVectorRecord> searchOptions = new()
+        {
+            Filter = filter.VectorFilter,
+            IncludeVectors = false,
+        };
+
+        await foreach (VectorSearchResult<LectioVectorRecord> result in collection
+                           .SearchAsync(queryVector, fetchTopK, searchOptions, cancellationToken)
+                           .ConfigureAwait(false))
+        {
+            if (!filter.MatchesMetadata(result.Record))
+            {
+                continue;
+            }
+
+            recalled.Add(result);
+            if (recalled.Count >= recallTopK)
+            {
+                break;
+            }
+        }
+
+        return recalled;
     }
 
     private int ResolveDimensions(ReadOnlyMemory<float> queryVector)
@@ -339,139 +354,5 @@ public sealed class LectioRetrievalPipeline : IRetrievalPipeline
             .OrderByDescending(static h => h.FinalScore)
             .Take(request.TopK)
             .ToArray();
-    }
-
-    private static (Expression<Func<LectioVectorRecord, bool>>? Filter, List<KeyValuePair<string, string>> CustomFilters) BuildFilters(
-        string? knowledgeBaseId,
-        IReadOnlyDictionary<string, string>? filters)
-    {
-        ParameterExpression param = Expression.Parameter(typeof(LectioVectorRecord), "r");
-        List<Expression> predicates = [];
-        List<KeyValuePair<string, string>> customFilters = [];
-
-        if (!string.IsNullOrWhiteSpace(knowledgeBaseId))
-        {
-            predicates.Add(BuildStringEquality(param, nameof(LectioVectorRecord.KnowledgeBaseId), knowledgeBaseId.Trim()));
-        }
-
-        if (filters is { Count: > 0 })
-        {
-            foreach (KeyValuePair<string, string> entry in filters)
-            {
-                if (string.IsNullOrWhiteSpace(entry.Key))
-                {
-                    continue;
-                }
-
-                string key = entry.Key.Trim();
-                string value = entry.Value;
-
-                if (string.Equals(key, nameof(LectioVectorRecord.KnowledgeBaseId), StringComparison.OrdinalIgnoreCase))
-                {
-                    if (!string.Equals(knowledgeBaseId?.Trim(), value, StringComparison.Ordinal))
-                    {
-                        predicates.Add(BuildStringEquality(param, nameof(LectioVectorRecord.KnowledgeBaseId), value));
-                    }
-                }
-                else if (string.Equals(key, nameof(LectioVectorRecord.DocumentId), StringComparison.OrdinalIgnoreCase))
-                {
-                    predicates.Add(BuildStringEquality(param, nameof(LectioVectorRecord.DocumentId), value));
-                }
-                else if (string.Equals(key, nameof(LectioVectorRecord.FileName), StringComparison.OrdinalIgnoreCase))
-                {
-                    predicates.Add(BuildStringEquality(param, nameof(LectioVectorRecord.FileName), value));
-                }
-                else if (string.Equals(key, nameof(LectioVectorRecord.DocumentKind), StringComparison.OrdinalIgnoreCase))
-                {
-                    predicates.Add(BuildStringEquality(param, nameof(LectioVectorRecord.DocumentKind), value));
-                }
-                else if (string.Equals(key, nameof(LectioVectorRecord.SheetName), StringComparison.OrdinalIgnoreCase))
-                {
-                    predicates.Add(BuildStringEquality(param, nameof(LectioVectorRecord.SheetName), value));
-                }
-                else if (string.Equals(key, nameof(LectioVectorRecord.PageNumber), StringComparison.OrdinalIgnoreCase))
-                {
-                    predicates.Add(BuildNullableIntEquality(param, nameof(LectioVectorRecord.PageNumber), value));
-                }
-                else if (string.Equals(key, nameof(LectioVectorRecord.SlideNumber), StringComparison.OrdinalIgnoreCase))
-                {
-                    predicates.Add(BuildNullableIntEquality(param, nameof(LectioVectorRecord.SlideNumber), value));
-                }
-                else if (string.Equals(key, nameof(LectioVectorRecord.ChunkIndex), StringComparison.OrdinalIgnoreCase))
-                {
-                    predicates.Add(BuildIntEquality(param, nameof(LectioVectorRecord.ChunkIndex), value));
-                }
-                else
-                {
-                    customFilters.Add(new KeyValuePair<string, string>(key, value));
-                }
-            }
-        }
-
-        if (predicates.Count == 0)
-        {
-            return (null, customFilters);
-        }
-
-        Expression combined = predicates[0];
-        for (int i = 1; i < predicates.Count; i++)
-        {
-            combined = Expression.AndAlso(combined, predicates[i]);
-        }
-
-        return (Expression.Lambda<Func<LectioVectorRecord, bool>>(combined, param), customFilters);
-    }
-
-    private static BinaryExpression BuildStringEquality(ParameterExpression param, string propertyName, string value)
-    {
-        MemberExpression member = Expression.Property(param, propertyName);
-        ConstantExpression constant = Expression.Constant(value, typeof(string));
-        return Expression.Equal(member, constant);
-    }
-
-    private static Expression BuildNullableIntEquality(ParameterExpression param, string propertyName, string rawValue)
-    {
-        if (!int.TryParse(rawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
-        {
-            return Expression.Constant(false);
-        }
-
-        MemberExpression member = Expression.Property(param, propertyName);
-        ConstantExpression constant = Expression.Constant((int?)parsed, typeof(int?));
-        return Expression.Equal(member, constant);
-    }
-
-    private static Expression BuildIntEquality(ParameterExpression param, string propertyName, string rawValue)
-    {
-        if (!int.TryParse(rawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
-        {
-            return Expression.Constant(false);
-        }
-
-        MemberExpression member = Expression.Property(param, propertyName);
-        ConstantExpression constant = Expression.Constant(parsed, typeof(int));
-        return Expression.Equal(member, constant);
-    }
-
-    private static bool MatchesCustomMetadata(
-        LectioVectorRecord record,
-        List<KeyValuePair<string, string>> customFilters)
-    {
-        IReadOnlyDictionary<string, string> metadata = record.GetMetadata();
-        if (metadata.Count == 0)
-        {
-            return false;
-        }
-
-        foreach (KeyValuePair<string, string> filter in customFilters)
-        {
-            if (!metadata.TryGetValue(filter.Key, out string? actual) ||
-                !string.Equals(actual, filter.Value, StringComparison.Ordinal))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

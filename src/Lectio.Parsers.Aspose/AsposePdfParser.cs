@@ -184,15 +184,11 @@ public sealed partial class AsposePdfParser : IDocumentParser
         }
         catch (InvalidPasswordException ex)
         {
-            throw new InvalidOperationException(
-                $"Failed to open password-protected PDF '{fileName}': invalid or missing password.",
-                ex);
+            throw ParseFailures.PasswordProtected("PDF", !string.IsNullOrEmpty(password), ex);
         }
-        catch (PdfException ex)
+        catch (Exception ex) when (ParseFailures.IsLoadFailure(ex))
         {
-            throw new InvalidOperationException(
-                $"Failed to parse PDF '{fileName}': {ex.Message}",
-                ex);
+            throw ParseFailures.Corrupted("PDF", ex);
         }
     }
 

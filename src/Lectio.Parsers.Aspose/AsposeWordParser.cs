@@ -113,6 +113,15 @@ public sealed class AsposeWordParser : IDocumentParser
         try
         {
             using var ms = new MemoryStream(rawBytes, writable: false);
+
+            // Aspose.Words silently loads arbitrary bytes as plain text, which would index garbage for a binary format.
+            FileFormatInfo detected = FileFormatUtil.DetectFileFormat(ms);
+            if (detected.LoadFormat is LoadFormat.Unknown or LoadFormat.Text)
+            {
+                throw ParseFailures.Corrupted("Word");
+            }
+
+            ms.Position = 0;
             var loadOptions = new WordLoadOptions();
             if (!string.IsNullOrEmpty(password))
             {
@@ -123,15 +132,11 @@ public sealed class AsposeWordParser : IDocumentParser
         }
         catch (IncorrectPasswordException ex)
         {
-            throw new InvalidOperationException(
-                $"Failed to open password-protected Word document '{fileName}': invalid or missing password.",
-                ex);
+            throw ParseFailures.PasswordProtected("Word", !string.IsNullOrEmpty(password), ex);
         }
-        catch (UnsupportedFileFormatException ex)
+        catch (Exception ex) when (ParseFailures.IsLoadFailure(ex))
         {
-            throw new InvalidOperationException(
-                $"Unsupported or corrupted Word document format for '{fileName}': {ex.Message}",
-                ex);
+            throw ParseFailures.Corrupted("Word", ex);
         }
     }
 

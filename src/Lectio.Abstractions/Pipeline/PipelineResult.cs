@@ -1,7 +1,7 @@
 namespace Lectio.Abstractions;
 
 /// <summary>
-/// Combined output of <see cref="ILectioPipeline.ProcessAsync"/> containing both the enriched
+/// Combined output of <see cref="ILectioPipeline"/> containing both the enriched
 /// <see cref="ParsedDocument"/> and the generated <see cref="DocumentChunk"/> collection.
 /// </summary>
 public sealed record PipelineResult

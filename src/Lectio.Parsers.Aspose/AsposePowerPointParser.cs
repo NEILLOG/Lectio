@@ -395,15 +395,11 @@ public sealed class AsposePowerPointParser : IDocumentParser
         }
         catch (InvalidPasswordException ex)
         {
-            throw new InvalidOperationException(
-                $"Failed to open password-protected presentation '{fileName}': invalid or missing password.",
-                ex);
+            throw ParseFailures.PasswordProtected("PowerPoint", !string.IsNullOrEmpty(password), ex);
         }
-        catch (PptException ex)
+        catch (Exception ex) when (ParseFailures.IsLoadFailure(ex))
         {
-            throw new InvalidOperationException(
-                $"Failed to parse presentation '{fileName}': {ex.Message}",
-                ex);
+            throw ParseFailures.Corrupted("PowerPoint", ex);
         }
     }
 

@@ -17,6 +17,8 @@ Lectio.Abstractions  (零第三方相依)
         ├── Lectio.Rag.Abstractions     (官方 MEAI / MEVD 抽象、IDocumentStore、IReranker、管線契約)
         │       ▲
         │       ├── Lectio.Rag          (Ingestion/Retrieval 管線、OpenAI Embedding、HTTP Reranker、InMemory、Fluent DI)
+        │       ├── Lectio.Rag.Milvus               (獨立轉接套件：Milvus.Client，依賴 Lectio.Rag)
+        │       ├── Lectio.Rag.EntityFrameworkCore  (獨立轉接套件：EF Core Relational，依賴 Lectio.Rag)
         │       └── Lectio.Mcp          (可插拔 MCP 查詢封裝，支援自訂 IRagQueryProvider 或橋接 IRetrievalPipeline)
         └── Lectio.Extensions.DI        (組裝解析/視覺/切片管線與 Fluent DI 入口)
                 ▲
@@ -24,6 +26,7 @@ Lectio.Abstractions  (零第三方相依)
 ```
 
 - **純元件庫原則**：`src/` 底下絕不引入 Web UI、資料庫 ORM（如 EF Core / Dapper）、特定廠商向量庫 SDK（如 Qdrant / Milvus / PgVector 驅動）或公司內部業務邏輯。
+  - **唯一例外：獨立儲存轉接套件**。`Lectio.Rag.Milvus` 可引用 `Milvus.Client`，`Lectio.Rag.EntityFrameworkCore` 可引用 `Microsoft.EntityFrameworkCore.Relational`（不得引用特定資料庫 provider、不附 migration）。其他 `src/` 專案不得引用這兩個套件或其相依。
 - **介面隔離**：`Lectio.Abstractions` 維持零第三方相依，絕不得暴露任何 `Aspose.*`、`DocumentFormat.OpenXml`、`ClosedXML` 或 `Microsoft.Extensions.AI` / `VectorData` 型別；官方 AI / 向量抽象統一隔離於 `Lectio.Rag.Abstractions`。
 
 ---

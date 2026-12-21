@@ -86,6 +86,20 @@ flowchart TD
     SP12 --> SP13
     SP08 --> SP13
     SP10 --> SP13
+
+    SP14["SP-14: Lectio.Rag.Milvus (pro)"]
+    SP15["SP-15: Lectio.Rag.EntityFrameworkCore (flash)"]
+    PKGA["施工包 A: SP-16/17 解析側 (flash)"]
+    PKGB["施工包 B: SP-16～19 RAG 側 (pro)"]
+    CONV["收斂包: 刪庫整合測試、E2E、README、0.2.0 (flash)"]
+    SP13 --> SP14
+    SP13 --> SP15
+    SP13 --> PKGA
+    SP13 --> PKGB
+    SP14 --> CONV
+    SP15 --> CONV
+    PKGA --> CONV
+    PKGB --> CONV
 ```
 
 > **調度效率關鍵**：`SP-02` 通過主模型驗收 Gate 後，**`SP-03`、`SP-04`、`SP-05`、`SP-06`、`SP-07` 五個細部計畫完全零互相依賴**，主模型可依資源狀況分批（建議一次 2～3 個）**平行派發 Sub-agent** 同步開發！
@@ -111,6 +125,12 @@ flowchart TD
 | **Phase 4** | **SP-11**：`Lectio.Rag.Abstractions` | `pro` (或中控嚴審) | H | 採用官方 MEAI / MEVD 抽象、`Lectio.Abstractions` 維持零第三方相依、定義 `IDocumentStore` / `IReranker` / 管線契約 | `[x]` |
 | **Phase 4** | **SP-12**：`Lectio.Rag` | `flash` | I | OpenAI Embedding + HTTP Reranker 併發限流與降級測試通過、Ingestion/Retrieval 管線與 InMemory 儲存全綠 | `[x]` |
 | **Phase 4** | **SP-13**：RAG DI、MCP 橋接與全鏈路 E2E | `flash` | J | `AddLectioRag()` 與 `Lectio.Mcp` 橋接無循環依賴、黃金集跑通「解析→入庫→檢索→ReRank→MCP」且 `dotnet pack` 成功 | `[x]` |
+| **Phase 5** | **SP-14**：`Lectio.Rag.Milvus` | `pro` | K (可平行) | 過濾轉譯與映射單元測試通過；Milvus 2.4 與 2.6 實機整合測試通過 | `[ ]` 程式與單元測試完成，待 Milvus 2.4／2.6 實機驗證 |
+| **Phase 5** | **SP-15**：`Lectio.Rag.EntityFrameworkCore` | `flash` | K (可平行) | InMemory 與 SQLite 通過同一組契約測試，套件不含 provider 與 migration | `[x]` |
+| **Phase 5** | **SP-16**：入庫進度回報 | 施工包 A＋B | K (可平行) | 階段順序、百分比遞增、失敗即停、取消不回報 `Completed` | `[x]` |
+| **Phase 5** | **SP-17**：有型別的錯誤 | 施工包 A＋B | K (可平行) | 每個錯誤碼至少一個測試，訊息不含文件內容 | `[x]` |
+| **Phase 5** | **SP-18**：刪除整個知識庫 | 施工包 B＋收斂包 | L | 可重入、跨庫隔離；InMemory 與 Milvus 各一個測試 | `[ ]` 程式與單元測試完成，待 Milvus 2.4／2.6 實機驗證 |
+| **Phase 5** | **SP-19**：多值過濾與 Embedding 附加屬性 | 施工包 B | K (可平行) | 未提供附加屬性時請求本文不變 | `[x]` |
 
 ---
 

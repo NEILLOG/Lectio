@@ -222,6 +222,10 @@ public sealed class OpenSourceDocumentService
         {
             throw;
         }
+        catch (LectioException ex)
+        {
+            throw new McpException($"Failed to parse '{fileName}' ({ex.Code}): {ex.Message}", ex);
+        }
         catch (Exception ex)
         {
             throw new McpException($"Failed to parse '{fileName}': {ex.Message}", ex);

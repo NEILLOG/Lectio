@@ -67,4 +67,11 @@ public sealed record IngestionRequest
     /// Optional caller-supplied metadata pairs stored on both the document record and emitted vector records.
     /// </summary>
     public IReadOnlyDictionary<string, string>? Metadata { get; init; }
+
+    /// <summary>
+    /// Optional extra embedding request properties forwarded through
+    /// <see cref="Microsoft.Extensions.AI.EmbeddingGenerationOptions.AdditionalProperties"/>
+    /// (e.g. <c>user</c> or <c>metadata</c> for usage attribution). When null or empty, requests are unchanged.
+    /// </summary>
+    public IReadOnlyDictionary<string, object?>? EmbeddingProperties { get; init; }
 }

@@ -22,6 +22,9 @@ public sealed class OpenAiCompatibleEmbeddingGenerator : IEmbeddingGenerator<str
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
+    private static readonly HashSet<string> ReservedRequestFields =
+        new(["model", "input", "dimensions", "encoding_format"], StringComparer.OrdinalIgnoreCase);
+
     private readonly HttpClient _httpClient;
     private readonly OpenAiEmbeddingOptions _options;
     private readonly ILogger<OpenAiCompatibleEmbeddingGenerator> _logger;
@@ -107,6 +110,11 @@ public sealed class OpenAiCompatibleEmbeddingGenerator : IEmbeddingGenerator<str
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Entries of <see cref="EmbeddingGenerationOptions.AdditionalProperties"/> are added as top-level fields of the
+    /// request body. Fields owned by this generator (<c>model</c>, <c>input</c>, <c>dimensions</c>,
+    /// <c>encoding_format</c>) cannot be overridden and cause an <see cref="ArgumentException"/>.
+    /// </remarks>
     public async Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
         IEnumerable<string> values,
         EmbeddingGenerationOptions? options = null,
@@ -134,6 +142,8 @@ public sealed class OpenAiCompatibleEmbeddingGenerator : IEmbeddingGenerator<str
                 "Embedding dimensions must be positive when specified.");
         }
 
+        Dictionary<string, JsonElement>? additionalFields = SerializeAdditionalFields(options);
+
         int batchSize = _options.BatchSize;
         if (inputs.Count <= batchSize)
         {
@@ -141,6 +151,7 @@ public sealed class OpenAiCompatibleEmbeddingGenerator : IEmbeddingGenerator<str
                 inputs,
                 effectiveModel,
                 effectiveDimensions,
+                additionalFields,
                 cancellationToken).ConfigureAwait(false);
 
             return new GeneratedEmbeddings<Embedding<float>>(singleResult.Embeddings)
@@ -166,7 +177,7 @@ public sealed class OpenAiCompatibleEmbeddingGenerator : IEmbeddingGenerator<str
         for (int i = 0; i < batches.Count; i++)
         {
             IReadOnlyList<string> batch = batches[i];
-            batchTasks[i] = ExecuteBatchAsync(batch, effectiveModel, effectiveDimensions, cancellationToken);
+            batchTasks[i] = ExecuteBatchAsync(batch, effectiveModel, effectiveDimensions, additionalFields, cancellationToken);
         }
 
         BatchResult[] batchResults = await Task.WhenAll(batchTasks).ConfigureAwait(false);
@@ -256,9 +267,10 @@ public sealed class OpenAiCompatibleEmbeddingGenerator : IEmbeddingGenerator<str
         IReadOnlyList<string> batch,
         string model,
         int? dimensions,
+        Dictionary<string, JsonElement>? additionalFields,
         CancellationToken cancellationToken)
     {
-        string requestJson = SerializeRequest(batch, model, dimensions);
+        string requestJson = SerializeRequest(batch, model, dimensions, additionalFields);
 
         await _concurrencyGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -373,16 +385,41 @@ public sealed class OpenAiCompatibleEmbeddingGenerator : IEmbeddingGenerator<str
     private static string SerializeRequest(
         IReadOnlyList<string> inputs,
         string model,
-        int? dimensions)
+        int? dimensions,
+        Dictionary<string, JsonElement>? additionalFields)
     {
-        var payload = new
+        EmbeddingsRequest payload = new()
         {
-            model,
-            input = inputs,
-            dimensions,
+            Model = model,
+            Input = inputs,
+            Dimensions = dimensions,
+            AdditionalFields = additionalFields,
         };
 
         return JsonSerializer.Serialize(payload, JsonOptions);
+    }
+
+    private static Dictionary<string, JsonElement>? SerializeAdditionalFields(EmbeddingGenerationOptions? options)
+    {
+        if (options?.AdditionalProperties is not { Count: > 0 } properties)
+        {
+            return null;
+        }
+
+        Dictionary<string, JsonElement> fields = new(properties.Count, StringComparer.Ordinal);
+        foreach ((string name, object? value) in properties)
+        {
+            if (string.IsNullOrWhiteSpace(name) || ReservedRequestFields.Contains(name.Trim()))
+            {
+                throw new ArgumentException(
+                    $"Additional embedding property '{name}' is empty or conflicts with a reserved request field.",
+                    nameof(options));
+            }
+
+            fields[name] = JsonSerializer.SerializeToElement(value);
+        }
+
+        return fields;
     }
 
     private static BatchResult ParseEmbeddingsResponse(
@@ -483,6 +520,21 @@ public sealed class OpenAiCompatibleEmbeddingGenerator : IEmbeddingGenerator<str
             InputTokenCount = promptTokens,
             TotalTokenCount = totalTokens,
         };
+    }
+
+    private sealed class EmbeddingsRequest
+    {
+        [JsonPropertyName("model")]
+        public required string Model { get; init; }
+
+        [JsonPropertyName("input")]
+        public required IReadOnlyList<string> Input { get; init; }
+
+        [JsonPropertyName("dimensions")]
+        public int? Dimensions { get; init; }
+
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? AdditionalFields { get; init; }
     }
 
     private sealed record BatchResult(Embedding<float>[] Embeddings, UsageDetails? Usage);

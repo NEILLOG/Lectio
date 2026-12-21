@@ -108,8 +108,10 @@ public sealed class AsposePdfParserTests
             p => p.Text.Contains("Confidential financial forecast", StringComparison.Ordinal));
 
         encryptedStream.Position = 0;
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        LectioException wrongPassword = await Assert.ThrowsAsync<LectioException>(() =>
             parser.ParseAsync(encryptedStream, new ParseRequest("encrypted.pdf") { Password = "wrong-password" }));
+        Assert.Equal(LectioErrorCodes.PasswordProtected, wrongPassword.Code);
+        Assert.IsAssignableFrom<Exception>(wrongPassword.InnerException);
     }
 
     private static byte[] CreateTwoPagePdf(byte[] samplePng)

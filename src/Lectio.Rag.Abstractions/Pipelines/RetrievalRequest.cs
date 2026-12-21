@@ -46,4 +46,18 @@ public sealed record RetrievalRequest
     /// Optional equality metadata filter pairs (e.g. <c>DocumentId</c>, <c>FileName</c>, or custom metadata keys).
     /// </summary>
     public IReadOnlyDictionary<string, string>? Filters { get; init; }
+
+    /// <summary>
+    /// Optional multi-value filters. A chunk matches a key when its value equals any listed value; different keys,
+    /// <see cref="Filters"/>, and <see cref="KnowledgeBaseId"/> are combined with AND. A key with an empty list matches nothing.
+    /// Accepts the same keys as <see cref="Filters"/>.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>>? AnyOfFilters { get; init; }
+
+    /// <summary>
+    /// Optional extra embedding request properties forwarded through
+    /// <see cref="Microsoft.Extensions.AI.EmbeddingGenerationOptions.AdditionalProperties"/>
+    /// (e.g. <c>user</c> or <c>metadata</c> for usage attribution). When null or empty, requests are unchanged.
+    /// </summary>
+    public IReadOnlyDictionary<string, object?>? EmbeddingProperties { get; init; }
 }

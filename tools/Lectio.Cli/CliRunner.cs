@@ -138,6 +138,11 @@ public static class CliRunner
             await stderr.WriteLineAsync("Operation cancelled.").ConfigureAwait(false);
             return 1;
         }
+        catch (LectioException ex)
+        {
+            await stderr.WriteLineAsync($"Error processing '{fullInputPath}' [{ex.Code}]: {ex.Message}").ConfigureAwait(false);
+            return 1;
+        }
         catch (Exception ex)
         {
             await stderr.WriteLineAsync($"Error processing '{fullInputPath}': {ex.Message}").ConfigureAwait(false);
