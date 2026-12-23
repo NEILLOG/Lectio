@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>Lectio.Vision</PackageId>
-    <Version>0.2.1</Version>
+    <Version>0.2.2</Version>
     <Description>OpenAI-compatible vision-language model (VLM) and OCR adapter with concurrency throttling and retry protection for the Lectio RAG parsing library.</Description>
     <PackageTags>rag;vision;ocr;vlm;openai;lectio</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

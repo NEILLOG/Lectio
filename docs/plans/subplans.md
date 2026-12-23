@@ -504,3 +504,20 @@
 ## SP-21：文件補充
 
 - README 與 `docs/releases/0.2.0-handoff.md` 第 5、6 節：整合方回報的實機驗證結果、未驗證項目、HTTP proxy 與 `NO_PROXY` 注意事項、測試環境變數接受 `https://host:port`。
+
+---
+
+# Phase 7：PDF 圖文混合頁的 Vision 候選（v0.2.2）
+
+來源：整合方 Agent Workflow M4.5 附件問答需求。文字足夠但含圖表的 PDF 頁面不會送 Vision。只新增成員，預設行為不變。
+
+## SP-22：PDF 圖文混合頁的 Vision 候選偵測
+
+- **目的**：在既有低文字（掃描頁）判斷之外，標記含點陣圖片或向量圖形的頁面，交給既有延遲 `PageImageProvider` 與 Vision 流程。
+- **擁有檔案**：`src/Lectio.Parsers.Aspose/{AsposePdfParser,AsposeParserOptions,AsposePdfGraphicsOptions}.cs`、`src/Lectio.Parsers.Aspose/Internal/PdfGraphicsInspector.cs` 與對應測試。不改 `Lectio.Abstractions`、開源解析器與 Agent Workflow。
+- **介面**：`AsposeParserOptions.PdfGraphics`（`AsposePdfGraphicsOptions`）、`AsposePdfGraphicsDetection`、文件 metadata `pdfGraphicsDetection`／`pdfVisionCandidates`。
+- **預設決策邊界**：
+  - 預設關閉；不新增 LLM 分類呼叫，不無條件整份轉圖。
+  - 以 `ImagePlacementAbsorber`（面積比例）與 `GraphicsAbsorber`（路徑幾何）判斷；忽略細線與只描邊的水平垂直外框；不得宣稱「有向量就是圖表」。
+  - 偵測失敗只留警告、不標記；取消必須拋出。
+- **驗收**：純文字、掃描、文字＋點陣、文字＋向量圖表、線條／框線表格五類樣本；頁碼、設定、Vision 候選標記；經 `LectioPipeline` 只對候選頁呼叫 Vision；已知誤判／漏判以測試記錄。

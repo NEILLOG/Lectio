@@ -105,6 +105,8 @@ flowchart TD
     SP21["SP-21: 實機驗證結果與部署注意事項文件 (中控)"]
     CONV --> SP20
     CONV --> SP21
+    SP22["SP-22: PDF 圖文混合頁 Vision 候選偵測 (中控)"]
+    CONV --> SP22
 ```
 
 > **調度效率關鍵**：`SP-02` 通過主模型驗收 Gate 後，**`SP-03`、`SP-04`、`SP-05`、`SP-06`、`SP-07` 五個細部計畫完全零互相依賴**，主模型可依資源狀況分批（建議一次 2～3 個）**平行派發 Sub-agent** 同步開發！
@@ -138,6 +140,7 @@ flowchart TD
 | **Phase 5** | **SP-19**：多值過濾與 Embedding 附加屬性 | 施工包 B | K (可平行) | 未提供附加屬性時請求本文不變 | `[x]` |
 | **Phase 6** | **SP-20**：章節存取與命中對應 | 中控直接施工 | M | 命中帶 `SectionIndex`；`ListSectionsAsync`／`GetSectionByIndexAsync` 於 InMemory 與 SQLite 共用契約測試；重複標題黃金測試；0.2.0 形狀 Milvus 集合可讀取 | `[x]` |
 | **Phase 6** | **SP-21**：0.2.0 實機驗證結果與部署注意事項文件 | 中控直接施工 | M | README 與交接文件第 5、6 節更新 | `[x]` |
+| **Phase 7** | **SP-22**：PDF 圖文混合頁的 Vision 候選偵測（Aspose） | 中控直接施工 | M | 預設行為不變；純文字、掃描、點陣、向量圖表、線條／框線表格各有測試；已知誤判／漏判有測試與文件 | `[x]` |
 
 ---
 

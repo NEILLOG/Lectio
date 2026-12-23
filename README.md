@@ -6,7 +6,7 @@
 
 - **統一檔案解析契約**：將 Word、Excel、PowerPoint、PDF、圖片與純文字統一轉為乾淨的結構化中間模型（Markdown + HTML 複雜表格 + 來源溯源 Metadata）。
 - **雙解析引擎架構**：
-  - **企業滿血版（`Lectio.Parsers.Aspose`）**：支援 Aspose.Total（舊版二進位格式、Excel 公式重算、Chart 與投影片整頁轉圖），授權檔透過環境變數/路徑於執行期掛載。
+  - **企業滿血版（`Lectio.Parsers.Aspose`）**：支援 Aspose.Total（舊版二進位格式、Excel 公式重算、Chart 與投影片整頁轉圖，以及 PDF 圖文混合頁的 Vision 候選偵測），授權檔透過環境變數/路徑於執行期掛載。
   - **開源降階版（`Lectio.Parsers.OpenSource`）**：完全採用 MIT / Apache-2.0 / BSD 安全授權套件，零付費授權即可獨立運作。
 - **GPU 視覺理解轉接（`Lectio.Vision`）**：透過標準 OpenAI-Compatible API 銜接內部 `vLLM` / `SGLang` 視覺模型，內建併發限流保護線上推論資源。
 - **格式感知智慧切片（`Lectio.Chunking`）**：支援章節階層繼承、Excel 強制表頭注入、合併儲存格 HTML `<table>` 保護與 PowerPoint 單頁語意切片。
@@ -40,9 +40,9 @@ Lectio/
 ## 開發計畫與規範
 
 - 總控計畫：[docs/plans/master-plan.md](./docs/plans/master-plan.md)
-- 細部計畫（SP-01 ～ SP-21）：[docs/plans/subplans.md](./docs/plans/subplans.md)
+- 細部計畫（SP-01 ～ SP-22）：[docs/plans/subplans.md](./docs/plans/subplans.md)
 - AI 開發與防幻覺規範：[AGENTS.md](./AGENTS.md)
-- 版本異動：[0.2.0](./docs/releases/0.2.0.md)、[0.2.1](./docs/releases/0.2.1.md)；整合交接：[0.2.0-handoff.md](./docs/releases/0.2.0-handoff.md)
+- 版本異動：[0.2.0](./docs/releases/0.2.0.md)、[0.2.1](./docs/releases/0.2.1.md)、[0.2.2](./docs/releases/0.2.2.md)；整合交接：[0.2.0-handoff.md](./docs/releases/0.2.0-handoff.md)、[0.2.2-handoff.md](./docs/releases/0.2.2-handoff.md)（PDF 圖文混合頁接線）
 
 ## 快速開始
 
@@ -90,6 +90,48 @@ foreach (RetrievalHit hit in found.Hits)
 ```
 
 需要命中所屬的完整章節時，見「章節存取」。
+
+## PDF 圖文混合頁的 Vision 候選（`Lectio.Parsers.Aspose`）
+
+`AsposePdfParser` 一律把文字過少的頁面（掃描頁）標為 `NeedsVisionFallback`。開啟圖形偵測後，**文字足夠、但含有點陣圖片或向量圖形**的頁面也會被標記，交給既有的 Vision 流程（延遲的 `PageImageProvider`，只有被標記的頁面才會轉圖）。預設關閉，未開啟時輸出與 0.2.1 相同。
+
+```csharp
+services.AddLectio()
+    .UseAsposeParsers(configureParser: options =>
+    {
+        options.PdfGraphics.Mode = AsposePdfGraphicsDetection.All;               // RasterImages | VectorGraphics
+        options.PdfGraphics.MixedPageVisionTaskType = VisionTaskType.PdfPageToMarkdown; // 或 ChartSummary
+    })
+    .UseOpenAiVision(/* 既有的 Vision 設定 */);
+
+// 送 Vision 仍需在請求開啟：new ParseRequest("report.pdf") { EnableVision = true }
+```
+
+判斷方式（幾何規則，不呼叫 LLM）：
+
+| 訊號 | 條件（預設值） | 理由代碼 |
+| --- | --- | --- |
+| 文字過少 | 既有的 `PdfMinCharactersPerPage`／`PdfScannedTextDensityThreshold` | `low-text` |
+| 點陣圖片 | 單張圖片佔頁面面積 ≥ `MinImageAreaRatio`（0.05）；文字足夠的頁面上佔 ≥ `BackgroundImageAreaRatio`（0.9）的圖片視為背景，不計 | `raster-image` |
+| 曲線／斜線 | 非線條路徑的曲線與斜線段合計 ≥ `MinComplexSegments`（5），且面積合計 ≥ `MinVectorAreaRatio`（0.02） | `vector-paths` |
+| 長條 | 有填色、共用底邊（或左邊）且長度至少 `MinBarShapes`（3）種的矩形，面積合計 ≥ `MinVectorAreaRatio` | `vector-bars` |
+| 向量元素過多 | 超過 `MaxVectorElements`（20000）即停止檢查並標記 | `vector-dense` |
+
+- 一律忽略：厚度 ≤ `LineMaxThickness`（3pt）的路徑（分隔線、底線、座標軸、格線、以細矩形畫的框線），以及只描邊、全為水平垂直線段的外框（表格儲存格、文字框）。表頭底色與斑馬紋列寬度一致，不會被當成長條。
+- 被標記代表「可能需要視覺理解」，**不代表一定是圖表**。
+- 接線步驟（設定檔繫結、取得候選頁與失敗判斷、入庫時的 metadata 限制、上線前驗證）見 [0.2.2-handoff.md](./docs/releases/0.2.2-handoff.md)。
+- 掃描頁的 `VisionTaskType` 維持 `PdfPageToMarkdown`；因圖形而標記的頁面使用 `MixedPageVisionTaskType`。
+- 開啟時，文件 metadata 會多 `pdfGraphicsDetection`（啟用的模式），有頁面被標記時另有 `pdfVisionCandidates`，例如 `2:low-text;5:raster-image;7:vector-paths+vector-bars`。常數為 `AsposePdfParser.GraphicsDetectionMetadataKey`／`VisionCandidatesMetadataKey`。
+- 偵測失敗時加一則警告，該頁不因圖形而標記；Vision 呼叫或轉圖失敗沿用既有行為，只留警告，不會填入 `VisionDescription`。取消會拋出 `OperationCanceledException`。
+- 門檻值不合法（例如比例大於 1）時，`ParseAsync` 拋 `InvalidOperationException`。
+
+已知誤判與漏判：
+
+- **誤判**：大型裝飾曲線（圓形、波浪底紋）、兩個以上圓角文字框、含斜線箭頭的版面裝飾；未授權 Aspose.Words 匯出的 PDF 會帶浮水印圖片而被判為 `raster-image`；頁首頁尾的大型 logo 或照片也會被判為 `raster-image`。
+- **漏判**：只描外框、不填色的長條圖；點數很少的折線圖（少於 6 點）；面積小於門檻的小圖；以掃描疊加 OCR 文字層的頁面中的圖（整頁圖片被視為背景）；色塊大小一致的熱度圖或甘特圖。
+- 文字以路徑繪製（字型轉外框）的頁面，抽不到文字，走既有掃描頁判斷。
+- 只檢查 GraphicsAbsorber 回傳的路徑幾何，不讀顏色；Form XObject 內的元素會遞迴檢查，但未以真實文件驗證座標換算。
+- 測試樣本都在 Evaluation Mode 下產生與解析；Evaluation Mode 下 PDF 超過 4 頁會被截斷（既有行為）。
 
 ## Milvus 向量儲存（`Lectio.Rag.Milvus`）
 
@@ -425,6 +467,13 @@ var request = new IngestionRequest
 ## 注意事項
 
 - 覆寫入庫（`OverwriteExisting = true`）會在新向量準備好後才刪除舊向量，但**刪除舊向量之後若寫入失敗**，該文件暫時查不到；重新入庫即恢復。新寫入的部分向量會被補償刪除。
+
+## 0.2.1 → 0.2.2 升級
+
+只新增成員，預設行為不變，既有程式碼不需修改。
+
+- 新增：`AsposeParserOptions.PdfGraphics`（`AsposePdfGraphicsOptions`）、`AsposePdfGraphicsDetection`、`AsposePdfParser.GraphicsDetectionMetadataKey`／`VisionCandidatesMetadataKey`。
+- 要讓含圖的 PDF 頁也送 Vision，設定 `PdfGraphics.Mode`（見「PDF 圖文混合頁的 Vision 候選」）。開啟後送 Vision 的頁數會增加，請留意 Vision 服務的用量。
 
 ## 0.2.0 → 0.2.1 升級
 

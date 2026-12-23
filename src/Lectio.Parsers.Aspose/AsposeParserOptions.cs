@@ -43,6 +43,13 @@ public sealed class AsposeParserOptions
     public int PdfMinCharactersPerPage { get; set; } = 30;
 
     /// <summary>
+    /// Gets or sets the raster-image and vector-graphics detection that additionally marks text-bearing PDF pages
+    /// with <see cref="Lectio.Abstractions.DocumentSection.NeedsVisionFallback"/> = <see langword="true"/>.
+    /// Disabled by default (<see cref="AsposePdfGraphicsOptions.Mode"/> = <see cref="AsposePdfGraphicsDetection.None"/>).
+    /// </summary>
+    public AsposePdfGraphicsOptions PdfGraphics { get; set; } = new();
+
+    /// <summary>
     /// Gets or sets the scale factor applied when rendering PowerPoint slides to PNG via
     /// <see cref="Lectio.Abstractions.DocumentSection.PageImageProvider"/>. Defaults to <c>2.0</c>.
     /// </summary>

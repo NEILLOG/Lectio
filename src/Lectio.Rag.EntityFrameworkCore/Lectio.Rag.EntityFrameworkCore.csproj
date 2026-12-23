@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>Lectio.Rag.EntityFrameworkCore</PackageId>
-    <Version>0.2.1</Version>
+    <Version>0.2.2</Version>
     <Description>Provider-agnostic EF Core document store for Lectio RAG pipelines, hosted in the application's own DbContext and migrations.</Description>
     <PackageTags>rag;efcore;document-store;lectio</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
